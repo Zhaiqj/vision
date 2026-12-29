@@ -16,7 +16,7 @@
 | --- | --- |
 | models/ | 版本化 JSON，记录结构与出处 |
 | backend/ | Python + FastAPI + Pydantic，启动时校验本地配置，提供只读接口 |
-| frontend/ | React + TypeScript + Vite，Three.js + React Three Fiber 渲染 |
+| frontend/ | React + TypeScript + Vite，直接管理 Three.js 实例化网格、射线选层与轨道相机 |
 | tutorials/ | 按模型与语言组织的教学步骤，引用场景对象 ID |
 | deploy/ | 后续存放 Nginx 配置，根目录提供 Compose 入口 |
 
@@ -26,7 +26,7 @@
 
 1. **M1.1 模型服务**。从 models/*/model.json 加载配置，用 id 构建索引。重复 id 或配置错误时提供带文件位置的启动错误。接口不接受任意文件路径。
    - GET /api/health 返回 `{"status":"ok"}`。
-   - GET /api/models 返回按 id 排序的数组，首项为 `{"id":"qwen3-8b","name":"Qwen3-8B"}`。
+   - GET /api/models 返回按 id 排序的数组，每项形如 `{"id":"qwen3-8b","name":"Qwen3-8B"}`。前端按 id 默认选中 Qwen3-8B，不依赖列表顺序。
    - GET /api/models/qwen3-8b 返回完整模型 JSON。未知 id 返回 404 和 `{"detail":"Model not found"}`。
    - 使用临时配置测试重复 id、缺失字段和无效的头数分组。记录安装、测试和本地启动命令。
 2. **M1.2 三维总览**。浏览器通过接口加载模型，显示 Embedding、36 个有序层、最终 RMSNorm 和 LM Head。可旋转、缩放、平移、复位。加载失败时可重试。验收时断开后端再恢复，检查提示和重试。

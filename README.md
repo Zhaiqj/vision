@@ -2,11 +2,45 @@
 
 **跟着一个 Token，看懂一层 Transformer，再看完整个模型。**
 
-VISION 是一个以中文讲解为主的个人学习项目。计划用浏览器里的实时 3D 场景展示国内开放权重语言模型。交互灵感来自 [LLM Visualization](https://bbycroft.net/llm)，场景、代码与讲解独立实现。
+VISION 是一个以中文讲解为主的个人学习项目。浏览器里的实时 3D 场景展示经典 Transformer 和国内开放权重模型。交互灵感来自 [LLM Visualization](https://bbycroft.net/llm)，场景、代码与讲解独立实现。
 
-> 当前处于 M0 仓库初始化阶段。已有项目设计、首个模型的数据和离线检查工具。前后端尚未实现，暂时没有网站启动命令。
+> M1 桌面原型已可运行。支持七种文本主干的总览、旋转、缩放、平移、复位、选层和中文讲解。Token 播放计划在 M2 实现。
 
-## 第一版要看到什么
+## 本地启动
+
+使用 Python 3.10+ 和 Node.js 22.12+，在仓库根目录开两个终端。以下命令适用于 Windows PowerShell。
+
+终端一启动只读模型服务。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+在 backend 目录内也可运行 `..\.venv\Scripts\python.exe -m uvicorn main:app`。两种方式任选其一。macOS 和 Linux 将虚拟环境解释器路径换成 `.venv/bin/python`。
+
+终端二启动浏览器页面。
+
+```shell
+cd frontend
+npm ci
+npm run dev
+```
+
+打开 http://localhost:5173/ 或终端显示的地址。首次默认进入 Qwen3-8B。两端均用 Ctrl+C 停止。
+
+在 http://127.0.0.1:8000/docs 可试用接口。GET /api/health 返回 `{"status":"ok"}`。GET /api/models 的首项为 `{"id":"deepseek-v4-flash","name":"DeepSeek-V4-Flash"}`。GET /api/models/qwen3-8b 返回[完整配置](models/qwen3-8b/model.json)。修改配置后重启后端。
+
+根目录运行 `.\.venv\Scripts\python.exe -m pytest backend -q`，在 frontend 目录执行 `npm run build` 验证类型和生产构建。
+
+## 三个入门任务
+
+1. 在 GPT-3 175B 中定位第 96 层，观察多头注意力与两条残差路径。
+2. 切到 Llama 3 8B，观察 32 个查询头与 8 组键值的关系。再看 Qwen3-8B 的层数和前馈中间维度有什么不同。
+3. 在 GLM-5.1 依次展开第 3、4 层，查看稠密前馈网络如何换成专家阵列。更多模型细节见[目录](models/README.md)。
+
+## 后续体验目标
 
 打开页面直接进入 Qwen3-8B。拖动镜头查看 36 层结构，选中其中一层展开注意力和前馈网络。左栏点击「分组查询注意力」，镜头靠近 32 个查询头。选中一组，观察其中 4 个查询头如何共享一组键和值。
 

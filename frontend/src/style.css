@@ -1,0 +1,37 @@
+*{box-sizing:border-box}
+body{font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;color:#192f35;background:#fbfcf9}
+header,.tools,.row,label,.metrics{display:flex;align-items:center;justify-content:space-between}
+header{height:68px;gap:24px;padding:0 3%;border-bottom:1px solid #d4ded9}
+strong{font-size:21px;letter-spacing:3px}
+em{font:normal 30px system-ui;color:#00866d;vertical-align:-2px}
+header select{margin-left:auto;min-width:195px}
+button,select{font:inherit;font-size:14px;border:1px solid #ccd8d3;border-radius:7px;background:white;padding:6px 10px;cursor:pointer;color:inherit}
+button:hover,select:hover{border-color:#00866d}
+.row button,.error button{color:white;background:#155f56}
+a,small{color:#14766a;text-decoration:none;font-size:13px}
+small,.tag,b{font-family:Consolas,monospace}
+small{letter-spacing:1px;font-weight:bold}
+main{display:grid;height:calc(100dvh - 68px);grid-template-columns:clamp(330px,29vw,425px) 1fr}
+aside{padding:32px 8%;overflow:auto;border-right:1px solid #d4ded9}
+h1{font-size:clamp(23px,2vw,32px);letter-spacing:-1px;margin:10px 0 0}
+h2{font-size:19px;margin:0}
+p{color:#52666b;margin:5px 0 18px;font-size:14px}
+.metrics{border-block:1px solid #d4ded9;padding:18px 0;margin:22px 0;color:#647176;font-size:12px}
+b{font-size:23px;color:#192f35;display:block}
+label{font-size:14px}
+h3{font-size:15px;margin:20px 0 2px}
+i{background:#41b7a0;width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:7px}
+.amber{background:#eda75e}.violet{background:#ac8ddd}.blue{background:#6496df}
+section{position:relative;min-height:0;overflow:hidden;background:radial-gradient(#ccd9d5 .75px,transparent .95px) 0 0/18px 18px,#f1f5f2}
+.stage{position:absolute;inset:36px 0 64px;cursor:grab}
+.stage:active{cursor:grabbing}
+.tools{position:absolute;inset:18px 24px auto;pointer-events:none}
+.tools button{pointer-events:auto}
+.tag,footer{position:absolute;pointer-events:none;text-align:center;font-size:12px}
+.tag{transform:translate(-50%,-50%);font-weight:bold;color:#324958;background:#fafffbee;padding:1px 5px;border-radius:4px}
+footer{bottom:12px;width:100%;line-height:2;color:#52666b}
+.error{margin:20vh auto;text-align:center;position:relative}
+@media(max-width:740px){
+header{gap:6px;height:56px}header span,header a{display:none}header select{min-width:0;width:48%}
+main{display:flex;flex-direction:column-reverse;height:auto}section{height:65dvh}aside{padding:22px}strong{font-size:16px}
+}

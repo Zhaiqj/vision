@@ -4,12 +4,20 @@
 
 | 优先级 | 模型 | 用途 | 状态 |
 | --- | --- | --- | --- |
-| 1 | [Qwen3-8B](qwen3-8b/model.json) | 先完整呈现一个稠密模型与分组查询注意力 | 已录入配置 |
+| 1 | [Qwen3-8B](qwen3-8b/model.json) | 稠密模型与分组查询注意力 | 3D 原型 |
+| 1 | [GPT-3 175B](gpt3-175b/model.json) | 96 层多头注意力，依据原论文表 2.1 | 3D 原型 |
+| 1 | [Llama 3 8B](llama3-8b/model.json) | 稠密网络与 GQA，采用 NousResearch 配置镜像 | 3D 原型 |
+| 1 | [Qwen3.6-27B](qwen36-27b/model.json) | 线性与完整注意力，观察第 3、4 层 | 文本主干 |
+| 1 | [DeepSeek-V4-Flash](deepseek-v4-flash/model.json) | 查看前四层的窗口与压缩比变化 | 文本主干 |
+| 1 | [GLM-5.1](glm-51/model.json) | 第 4 层开始使用专家网络 | 文本主干 |
+| 1 | [Kimi K2.6](kimi-k26/model.json) | 第 2 层起展示 384 个路由专家 | 文本主干 |
 | 2 | [DeepSeek-V3](https://huggingface.co/deepseek-ai/DeepSeek-V3/raw/main/config.json) | 验证 MLA、前段稠密层与后段 MoE 的切换 | 待建模 |
 | 3 | [Qwen3-30B-A3B](https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json) | 复用 GQA 和专家模块 | 候选 |
 | 3 | [Kimi K2 Base](https://huggingface.co/moonshotai/Kimi-K2-Base/raw/main/config.json)、[GLM-4.5](https://huggingface.co/zai-org/GLM-4.5/raw/main/config.json) | 扩展国内厂商与专家布局 | 候选 |
 
-DeepSeek-R1 接入前核对具体版本与 V3 的结构差异，蒸馏版按实际骨干分类。Llama 3、GPT-3 仅在能补充典型结构时加入。未公开的内部参数不猜测。
+每份配置中的 source.url 链接到参数来源。GPT-3 的字段从论文转写，未指定稠密和局部稀疏注意力的起始次序。多模态配置只摘录文本部分。DeepSeek-V4 的 44 项压缩设置保留原顺序，场景只使用前 43 项。模型按教学价值选取，不保证覆盖各厂商最新发布。
+
+总览中每层左半为注意力，右半为前馈。紫色分块代表专家组，展开层才按实际专家数绘制。几何尺寸、残差和归一化路径是统一教学简图，未展开超连接、视觉编码器和额外预测层。没有运行权重或采集激活值。
 
 ## 首个模型的几何约束
 

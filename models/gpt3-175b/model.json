@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "id": "gpt3-175b",
+  "name": "GPT-3 175B",
+  "source": {
+    "model_id": "OpenAI/GPT-3",
+    "url": "https://arxiv.org/pdf/2005.14165"
+  },
+  "config": {
+    "model_type": "gpt3",
+    "num_hidden_layers": 96,
+    "hidden_size": 12288,
+    "num_attention_heads": 96,
+    "head_dim": 128
+  }
+}
