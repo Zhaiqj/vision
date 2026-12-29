@@ -1,0 +1,34 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+# Tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+build/
+coverage/
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Model assets and caches
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.onnx
+pytorch_model*.bin
+.cache/
+weights/
