@@ -11,5 +11,6 @@ test('each causal query normalizes only its prefix',()=>{
   }
 })
 test('tour visits both residuals and returns to overview',()=>{
-  assert.deepEqual(tour.map(s=>s[0]),['embed','input','norm1','attention','add1','norm2','ffn','add2','rest','final','head','head'])
+  assert.deepEqual(tour.map(s=>s.target),['embed','input','norm1','attention','add1','norm2','ffn','add2','rest','final','head','head'])
+  assert.equal(tour.filter(s=>s.layer===0).length,7)
 })

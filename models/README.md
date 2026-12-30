@@ -32,6 +32,10 @@
 |[MiniMax M3](minimax-m3/model.json)|[配置](https://huggingface.co/MiniMaxAI/MiniMax-M3/blob/main/config.json) 的 moe_layer_freq、num_local_experts 和 sparse_disable_index_value，仅保留标志差异。|
 |[MiMo V2.5](mimo-v25/model.json)|[模型卡](https://huggingface.co/XiaomiMiMo/MiMo-V2.5) 与 hybrid_layer_pattern，1 为滑窗，0 为全局。共享专家配置为空时不绘制。|
 
+## Qwen4 教程依据
+
+2026-12-30 核对 Qwen 官方博客与模型卡：文本主干为 10 个「3 层 Gated DeltaNet + 1 层 QSA」周期。DeltaNet 更新固定大小的状态，不保存逐 Token 的 KV 缓存；QSA 索引器把上下文每 4 个 Token 分组并平均键，每个查询最多选 512 组，约 2048 个 Token。每个 Token 的 2048 维嵌入复制为四条残差流，由门控混合后进入各块。教程中的状态网格、候选分组与数值均为缩小示意，未绘制 PLE、MTP 与视觉编码器。
+
 ## 首个模型的几何约束
 
 [Qwen3-8B 官方配置](https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json)使用 36 层，隐藏宽度 4096。省略批次维，T 表示序列长度。

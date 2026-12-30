@@ -1,31 +1,34 @@
 # VISION 开发交接
 
-本轮版本 v0.2.0，开发分支 feature/token-tour，基线 d10ca03。接手先核对远端状态，阅读[发布规范](docs/RELEASING.md)和[版本说明](docs/releases/v0.2.0.md)。
+本轮在 GLM-GO 分支迭代，基线 v0.2.0（19de8a7）。接手先核对远端状态，阅读[发布规范](docs/RELEASING.md)和[版本说明](docs/releases/v0.2.0.md)。
 
 ## 当前体验
 
 - [启动步骤](README.md) · [模型来源](models/README.md) · [产品方向与版本](docs/ROADMAP.md)
-- 默认 Qwen4-35B-A3B。13 个文本主干可切换。按层选择，绿色箭头为主路径，紫色为旁路。四段默认只为排版，GLM 按循环区分段，DeepSeek-V4.1 标出编码与解码边界。
-- M2.1 完成。进入 Qwen3-8B 教学，12 步按 6.5 秒自动推进。手动跳步会暂停。第 4 步点 GQA 或左侧按钮，选 KV 8 查看 Q29–Q32。切到专家层点紫色阵列查看路由。
-- frontend/src/main.tsx 管选择、定时器与模型重置，lesson.ts 存放示意步骤与小矩阵计算。scene.ts 按层重建 Three.js，focus 按目标标识变色和移动镜头。Heads.tsx 和 Experts.tsx 是二维交互。model.ts 的 describe 读配置，backend/main.py 的 Scheduled 校验归一化层表。
-- 数据来自仓库快照。没有调用推理服务。分词、采样、路由分数和二维向量仅用于教学。Qwen4 四路混合、Kimi AttnRes、DeepSeek mHC 的连线为简化表示。DeepSeek-V4.1 省略全局 KV 复用路径。MiniMax 仅展示配置标志。未实现真实激活和视觉编码器。
+- 界面为暗色工作台：左栏模型档案，中间可交互三维场景，底部 Token 流转轨道。默认 Qwen4-35B-A3B，13 个文本主干可切换。
+- 三维场景改用标准材质、平行光与辉光后处理，层块有厚度与投影；每层左侧的类型条码标注注意力类型，专家阵列按配置绘制。
+- 场景中有常驻数据流光点；播放教学时出现 Token 标记，随步骤移动到当前模块。
+- 左栏新增规格标签、注意力类型分布条与 20 列层导航，可点击跳层。底部轨道显示 输入 → 嵌入 → 层 → 归一化 → 残差 → LM Head → 采样，教学步骤与轨道高亮同步。
+- M2.1 教学仍为 Qwen3-8B 的 12 步，6.5 秒自动推进，手动跳步暂停。第 4 步可打开 GQA 分组，专家层可打开路由面板。
+- M2.2 完成：Qwen4-35B-A3B 有独立 12 步教程，走完第一个「3 层 DeltaNet + 1 层 QSA」周期。教程按模型注册在 lesson.ts，步骤是具名对象，播放与回退逻辑共用。DeltaNet 层可展开状态更新面板，QSA 层可展开候选筛选面板。
+- 数据与教学示例边界不变：分词、采样、路由分数和二维向量仅用于教学，未实现真实激活。Qwen4 四路混合、Kimi AttnRes、DeepSeek mHC 的连线仍为简化表示。
 
-## 下一步 · M2.2 优先做 Qwen4 首个四层周期
+## 下一步
 
-1. 在 Qwen4 首层点 DeltaNet 展开状态更新，切到第 4 层点 QSA 查看候选位置筛选。将层内差异画在场景上，逐层保留来源。先核对上游源码及固定 revision。
-2. 把 lesson.ts 元组拆成具名对象，显式提供 layer、target、说明和来源。去掉 main.tsx 的步骤序号区间判断。按模型注册教程，复用暂停与回退。
-3. 验收第 3 → 4 → 5 层切换时类型、颜色与说明一致。播放中拖拽暂停，重播无残留。保留 Qwen3 第 4 步、KV 8、两次残差和切模型回归测试。
+1. 为主包做代码分割，把 three 与后处理拆成独立 chunk。当前构建 782 kB，仍有体积提示。
+2. 回归移动端：教学模式的底部面板、轨道与层导航在窄屏下的可读性。
+3. 为 GLM、DeepSeek 等模型补充教程，复用现有注册表与机制面板。
 
 ## 本轮验证
 
-Windows，Node 24 与 Python 3.14。仓库根目录运行以下命令。
+Linux，Node 24 与 Python 3.12。仓库根目录运行以下命令。
 
 ~~~powershell
-.\.venv\Scripts\python.exe scripts/check_repo.py
-.\.venv\Scripts\python.exe -m pytest backend -q
-Set-Location frontend
+python scripts/check_repo.py
+python -m pytest backend -q
+cd frontend
 node --experimental-strip-types --test lesson.test.mjs
-npm.cmd run build
+npm run build
 ~~~
 
-后端 10 项和前端 2 项通过。浏览器检查六个新模型切换、Qwen4 第 4 层、Qwen3 第 8 组、教学暂停与下一步、切模型清空、专家选择随位置变化。观察过窄屏布局，未测实体手机、全部步骤连续播放和 GPU 性能。主包约 749 kB，构建有体积提示。Starlette 测试客户端有弃用提示。
+仓库检查通过（9 个 Markdown、13 个模型快照），后端 10 项与前端 2 项测试通过，生产构建成功。主包约 782 kB（gzip 216 kB），构建有体积提示。浏览器检查覆盖 Qwen4 总览与第 1 层、Qwen4 教程 12 步（第 3 → 4 → 5 层切换、重播无残留）、DeltaNet 状态面板、QSA 候选面板、Qwen3 教学与 GQA 面板、MoE 路由面板、GLM-5.4 三段循环、390 px 移动端布局。未验证实体手机、GPU 性能和全部模型连续播放。
