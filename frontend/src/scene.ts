@@ -1,245 +1,259 @@
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
-import {describe, type Model} from './model'
+import type {build,Point,Part,Link} from './graph'
+import {colors} from './graph'
+import {atTime} from './architecture'
 
-export function mount(host: HTMLElement, c: Model['config'], selected: number, select: (i:number)=>void, inspect:(type:'GQA'|'MoE')=>void, pause:()=>void) {
-  const renderer = new T.WebGLRenderer({alpha:true,antialias:true})
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
-  const canvas = renderer.domElement
+const vec=(p:Point)=>new T.Vector3(...p)
+function track(points:Point[]){
+  const path=new T.CurvePath<T.Vector3>()
+  let prev=vec(points[0])
+  for(let i=1;i<points.length;i++){
+    const p=vec(points[i])
+    if(i===points.length-1){path.add(new T.LineCurve3(prev,p));break}
+    const next=vec(points[i+1])
+    const r=Math.min(.32,p.distanceTo(prev)*.4,p.distanceTo(next)*.4)
+    const a=p.clone().addScaledVector(prev.clone().sub(p).normalize(),r)
+    const b=p.clone().addScaledVector(next.sub(p).normalize(),r)
+    path.add(new T.LineCurve3(prev,a))
+    path.add(new T.QuadraticBezierCurve3(a,p,b))
+    prev=b
+  }
+  return path
+}
+
+function texture(glow:boolean){
+  const el=document.createElement('canvas')
+  el.width=el.height=128
+  const ctx=el.getContext('2d')!
+  if(glow){
+    const grad=ctx.createRadialGradient(64,64,2,64,64,64)
+    grad.addColorStop(0,'white')
+    grad.addColorStop(.24,'#ffffff77')
+    grad.addColorStop(1,'#ffffff00')
+    ctx.fillStyle=grad
+  }else ctx.fillStyle='#fafafa'
+  ctx.fillRect(0,0,128,128)
+  if(!glow){
+    ctx.strokeStyle='#8494b1'
+    for(let j=0;j<8;j++)for(let k=0;k<8;k++)ctx.strokeRect(j*16,k*16,16,16)
+    ctx.lineWidth=5
+    ctx.strokeStyle='white'
+    ctx.strokeRect(0,0,128,128)
+  }
+  return new T.CanvasTexture(el)
+}
+
+export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:boolean,activate:(part:Part)=>void,pause:()=>void){
+  const {cells,tags,links,stages,offsets}=graph
+  const renderer=new T.WebGLRenderer({alpha:true,antialias:true})
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.8))
+  const canvas=renderer.domElement
   host.append(canvas)
-  const scene = new T.Scene()
-  const camera = new T.OrthographicCamera(-1,1,1,-1,.1,200)
-  camera.position.set(5,2.6,22)
-  const controls = new OrbitControls(camera,canvas)
-  controls.minZoom = .35
-  controls.maxZoom = 14
-  controls.zoomToCursor = true
-  const sun = new T.DirectionalLight(0xffffff,2.25)
-  sun.position.set(-4,10,6)
-  scene.add(sun,new T.AmbientLight(0xffffff,1.55))
-  const labels: [HTMLSpanElement,T.Vector3][] = []
-  function label(text:string,x:number,y:number,z=0) {
-    const el = document.createElement('span')
-    el.textContent = text
-    el.className = 'tag'
+  const scene=new T.Scene()
+  const camera=new T.OrthographicCamera(-1,1,1,-1,.1,250)
+  camera.position.set(7.5,10,23)
+  const controls=new OrbitControls(camera,canvas)
+  controls.minZoom=.5
+  controls.maxZoom=6
+  controls.zoomToCursor=true
+  const light=new T.DirectionalLight('#f2fbff',2.7)
+  light.position.set(-4,9,4)
+  const rim=new T.DirectionalLight('#aca1ff',1.55)
+  rim.position.set(4,3,-3)
+  scene.add(light,rim,new T.HemisphereLight('#ddfaff','#898aba',1.04))
+  const labels=tags.map(tag=>{
+    const el=document.createElement('span')
+    el.className='tag '+tag.style
+    el.textContent=tag.text
     host.append(el)
-    labels.push([el,new T.Vector3(x,y,z)])
-  }
-  const geometry = new T.BoxGeometry()
-  const material = new T.MeshLambertMaterial()
-  let title='', detail='', target=''
-  function part(name:string, info:string){ title=name;detail=info }
-  const boxes: {matrix:T.Matrix4,color:string,id:number,target:string,title:string,detail:string}[] = []
-  function box(x:number,y:number,z:number,w:number,h:number,d:number,color:string,id=-1){
-    boxes.push({matrix:new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z),color,id,target,title,detail})
-  }
-  const teal='#41b7a0', blue='#6496df', sand='#eda75e', plum='#ac8ddd', ink='#345164'
-  const n=c.num_hidden_layers
-
-  const norm=c.model_type==='gpt3'?'LayerNorm':'RMSNorm'
-  const arrows:T.ArrowHelper[]=[]
-  function arrow(x:number,a:number,b:number,dx=0,color='#246f69'){
-    const dir=new T.Vector3(dx,b-a,0)
-    const length=dir.length()
-    const flow=new T.ArrowHelper(dir.normalize(),new T.Vector3(x,a,0),length,color,Math.min(.23,length*.55),.21)
-    arrows.push(flow)
-    scene.add(flow)
-  }
-  if(selected < 0){
-    // Divide the stack for readability only. Every layer remains pickable.
-    const cuts=c.loop_layers?[0,c.loop_prelude_layers!,c.loop_prelude_layers!+c.loop_layers,n]:[0,Math.floor(n/4),Math.floor(n/2),Math.floor(3*n/4),n]
-    const groups=cuts.length-1,pitch=9.52/groups,height=pitch-.66
-    const secondary=c.schedule?.find(t=>t!==c.schedule![0])
-    for(let g=0;g<groups;g++){
-      const first=cuts[g],end=cuts[g+1]
-      const base=-4.62+g*pitch,step=height/(end-first)
-      label('L'+(first+1)+' – '+end,-4.45,base+height/2)
-      if(c.encoder_layers)label(first<c.encoder_layers?'编码':'解码',4.35,base+height/2)
-      if(c.loop_layers)label(['前段','循环 ×'+c.loop_cycles,'尾段'][g],4.5,base+height/2)
-      if(g)arrow(0,base-.56,base-.09)
-      for(let i=first;i<end;i++){
-        target=i===0?"first":"rest"
-        const y=base+(i-first+.5)*step
-        const {moe,attention,ffn,note,feed}=describe(c,i)
-        const color=attention===secondary||attention==='Linear'||attention.includes('128')?blue:teal
-        part(attention+' 注意力',note)
-        box(-1.86,y,0,3.05,step*.73,1.45,color,i)
-        part(ffn+' 前馈网络',feed)
-        if(moe){
-          for(let j=0;j<6;j++)box(.59+j*.51,y,0,.44,step*.73,1.45,plum,i)
-        }else box(1.86,y,0,3.05,step*.73,1.45,sand,i)
-      }
-    }
-    label('注意力',-1.86,-5.03)
-    label('前馈网络',1.86,-5.03)
-    for(const [y,name,info] of [[-5.95,'词嵌入','将 Token ID 映射成 '+c.hidden_size+' 维向量。'],[5.1,norm,'输出投影前的最终归一化。'],[6.05,'LM Head','将隐藏状态投影为词表中各个 Token 的分数。']] as const){
-      target=y<0?"embed":y<6?"final":"head"
-      part(name,info)
-      box(0,y,0,6.75,.22,1.45,ink)
-      label(name,-4.55,y)
-    }
-    arrow(0,-5.8,-4.75)
-    arrow(0,4.35,4.9)
-    arrow(0,5.28,5.86)
-  }else{
-    const {moe,attention,ffn,note,feed}=describe(c,selected)
-    const steps=[
-      [-5.9,'输入','接收 '+c.hidden_size+' 维隐藏状态。',.1],
-      [-4.6,norm,'注意力计算前的归一化。',.1],
-      [-2.95,attention,note,.44],
-      [-1.22,'残差相加','把输入与注意力输出相加。',.24],
-      [.3,norm,'前馈计算前的归一化。',.1],
-      [2.2,ffn,feed,.52],
-      [4.1,'残差相加','把第一次相加的结果与前馈输出相加。',.24],
-      [5.8,'输出','传给下一层或最终归一化。',.1]
-    ] as const
-    steps.forEach(([y,name,info,r],i)=>{
-      target=['input','norm1','attention','add1','norm2','ffn','add2','output'][i]
-      part(name,info)
-      label(name,-4.16,y)
-      if(i)arrow(0,steps[i-1][0]+steps[i-1][3],y-r-.06)
-      if(name==='残差相加'){
-        box(0,y,0,.56,.48,.48,ink)
-        label('＋',0,y,.26)
-      }
-      else if(name===attention){
-        const count=attention==='Linear'||attention==='DeltaNet'?c.linear_num_value_heads!:c.num_attention_heads
-        const color=attention==='Linear'||attention.includes('128')||c.schedule && attention!==c.schedule[0]?blue:teal
-        for(let j=0;j<count;j++)box((j+.5-count/2)*5/count,y,0,4.4/count,.84,1.8,color)
-      }else if(name===ffn && moe){
-        const count=c.n_routed_experts!
-        const cols=32,rows=Math.ceil(count/cols),depth=1.85/rows
-        for(let j=0;j<count;j++) box((j%cols-15.5)*.155,y,(Math.floor(j/cols)+.5-rows/2)*depth,.13,.66,depth*.78,plum)
-        if(c.n_shared_experts)box(0,y,1.1,4.96,.66,.21,sand)
-      }else if(name===ffn){
-        for(let j=-1;j<=1;j++)box(0,y+j*.34,0,j?4:5.4,.23,1.8,sand)
-      }else box(0,y,0,4,.15,1.45,ink)
-    })
-    for(const [a,b] of [[-5.9,-1.22],[-1.22,4.1]]){
-      const bypass='#9759bc'
-      const startX=a===-5.9?2:0, startY=a===-5.9?a:a+.45
-      arrow(startX,startY,startY,3.65-startX,bypass)
-      arrow(3.65,startY,b,0,bypass)
-      arrow(3.65,b,b,-3.3,bypass)
-      label(c.hc_count?'混合 ×'+c.hc_count:c.model_type==='kimi_linear'?'AttnRes':'残差',3.65,(a+b)/2)
-    }
-  }
-  const mesh=new T.InstancedMesh(geometry,material,boxes.length)
-  boxes.forEach(({matrix,color},i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,new T.Color(color))})
+    return {el,pos:vec(tag.pos)}
+  })
+  const material=new T.MeshStandardMaterial({roughness:.52,metalness:.18})
+  const grid=texture(false),glow=texture(true)
+  const surface=new T.MeshStandardMaterial({map:grid,roughness:.46,metalness:.12})
+  const geometry=new T.BoxGeometry()
+  const mesh=new T.InstancedMesh(geometry,[material,material,surface,material,material,material],cells.length)
+  const base=cells.map(b=>new T.Color(b.color))
+  cells.forEach((b,i)=>{
+    mesh.setMatrixAt(i,new T.Matrix4().makeScale(...b.size).setPosition(...b.pos))
+    mesh.setColorAt(i,base[i])
+  })
   scene.add(mesh)
-  function render(){
-    renderer.render(scene,camera)
-    for(const [el,pos] of labels){
-      const p=pos.clone().project(camera)
-      el.style.left=(p.x+1)*50+'%'
-      el.style.top=(1-p.y)*50+'%'
+  const tracks=new Map<Link,ReturnType<typeof track>>()
+  const pieces:T.Mesh[]=[]
+  const cone=new T.ConeGeometry(.093,.24,8)
+  const up=new T.Vector3(0,1,0)
+  for(const link of links){
+    const curve=track(link.points)
+    tracks.set(link,curve)
+    const mat=new T.MeshBasicMaterial({color:link.color,transparent:true,opacity:link.thin?.48:.92})
+    const tube=new T.Mesh(new T.TubeGeometry(curve,48,link.thin?.012:.024,5,false),mat)
+    pieces.push(tube)
+    if(link.arrow){
+      const arrow=new T.Mesh(cone,mat)
+      const t=link.points.length>2?.55:.48
+      arrow.position.copy(curve.getPoint(t))
+      arrow.quaternion.setFromUnitVectors(up,curve.getTangent(t))
+      pieces.push(arrow)
     }
   }
-  function resize(){
-    const w=host.clientWidth,h=host.clientHeight
-    if(!w || !h)return
-    const v=Math.max(7.05,5.85*h/w)
-    Object.assign(camera,{left:-v*w/h,right:v*w/h,top:v,bottom:-v})
-    camera.updateProjectionMatrix()
-    renderer.setSize(w,h)
-    render()
-  }
-  const observer=new ResizeObserver(resize)
-  observer.observe(host)
-  controls.addEventListener('change',render)
-  const start=new T.Vector2(),ray=new T.Raycaster()
-
+  scene.add(...pieces)
+  const floor=new T.GridHelper(32,32,'#344962','#28405a')
+  floor.position.y=-6.62
+  floor.material.transparent=true
+  floor.material.opacity=.24
+  scene.add(floor)
+  const sparkGeo=new T.SphereGeometry(1,12,8)
+  const sparkMat=new T.MeshBasicMaterial({depthTest:false,transparent:true})
+  const sparks=new T.InstancedMesh(sparkGeo,sparkMat,24*Math.max(...stages.map(s=>s.paths.length)))
+  sparks.frustumCulled=false
+  sparks.renderOrder=4
+  scene.add(sparks)
+  const halo=new T.Sprite(new T.SpriteMaterial({map:glow,color:'#ffbf49',depthTest:false,transparent:true,blending:T.AdditiveBlending}))
+  halo.scale.setScalar(1.18)
+  halo.renderOrder=5
+  scene.add(halo)
+  const marker=document.createElement('span')
+  marker.className='marker'
   const tip=document.createElement('div')
   tip.className='hint'
   tip.hidden=true
-  host.append(tip)
-  function hit(e:PointerEvent|MouseEvent){
-    ray.setFromCamera(new T.Vector2(2*e.offsetX/canvas.clientWidth-1,1-2*e.offsetY/canvas.clientHeight),camera)
-    const index=ray.intersectObject(mesh)[0]?.instanceId
-    return index===undefined?undefined:boxes[index]
+  host.append(marker,tip)
+  const cursor=new T.Vector3()
+  const tmp=new T.Vector3()
+  function locate(el:HTMLElement,point:T.Vector3){
+    const p=tmp.copy(point).project(camera)
+    el.style.left='clamp(32px, '+(p.x+1)*50+'%, calc(100% - 32px))'
+    el.style.visibility=Math.abs(p.x)>1.05?'hidden':'visible'
+    el.style.top=(1-p.y)*50+'%'
   }
-  let focus=''
-  let frame=0
-  const canInspect=(b:typeof boxes[number])=>b.target==='attention' && b.title==='GQA' || b.target==='ffn' && b.title==='MoE'
-  let active:typeof boxes[number]|undefined
-  function highlight(item?:typeof active,force=false){
-    if(!force && item===active)return
-    active=item
-    tip.hidden=!item
-    canvas.style.cursor=item && (item.id>=0||canInspect(item))?'pointer':''
-    boxes.forEach((b,i)=>{
-      const color=new T.Color(b.color)
-      if(item){
-        if(b.target===item.target && b.id===item.id && b.title===item.title && b.detail===item.detail)color.set('#ff6140')
-        else if(item.id<0 || b.id!==item.id)color.lerp(new T.Color('#eef4f3'),.62)
-      }else if(focus){
-        if(b.target===focus)color.set('#ff683b')
-        else color.lerp(new T.Color('#e1ece9'),.72)
-      }
-      mesh.setColorAt(i,color)
+  function draw(){
+    renderer.render(scene,camera)
+    locate(marker,cursor)
+  }
+  function position(){
+    draw()
+    for(const {el,pos} of labels)locate(el,pos)
+  }
+  function resize(){
+    const w=host.clientWidth,h=host.clientHeight
+    if(!w||!h)return
+    const v=Math.max(7.26,(wide?8.22:6.2)*h/w)
+    Object.assign(camera,{left:-v*w/h,right:v*w/h,top:v,bottom:-v})
+    camera.updateProjectionMatrix()
+    renderer.setSize(w,h)
+    position()
+  }
+  const observer=new ResizeObserver(resize)
+  observer.observe(host)
+  controls.addEventListener('change',position)
+  let hovered:Part|undefined,active:Part|undefined
+  const white=new T.Color('#f1ffff')
+  const col=new T.Color()
+  function paint(){
+    cells.forEach(({part},i)=>{
+      col.copy(base[i])
+      if(hovered)hovered===part?col.lerp(white,.57):col.multiplyScalar(.43)
+      else if(part===active)col.lerp(white,.22)
+      mesh.setColorAt(i,col)
     })
     mesh.instanceColor!.needsUpdate=true
-    render()
-    if(item){
-      const layer=item.id>=0?item.id:selected
-      tip.textContent=(layer>=0?'第 '+(layer+1)+' 层  ·  ':'')+item.title+'\n'+item.detail+(item.id>=0?'\n点击展开本层 ↗':canInspect(item)?'\n点击查看'+(item.title==='GQA'?' Q / K / V 分组':'专家路由')+' ↗':'')
+  }
+  const durations=stages.map(s=>s.duration)
+  const mat4=new T.Matrix4()
+  const warm=new T.Color(colors.route),pink=new T.Color(colors.skip),lavender=new T.Color('#d5c6ff')
+  function seek(seconds:number,token:string){
+    const {i,t}=atTime(durations,seconds)
+    const stage=stages[i]
+    if(active!==stage.part){
+      cells.forEach((cell,index)=>{
+        if(cell.part===active)mesh.setMatrixAt(index,mat4.makeScale(...cell.size).setPosition(...cell.pos))
+      })
+      active=stage.part
+      paint()
     }
+    if(marker.textContent!==token)marker.textContent=token
+    const lit=Math.sin(Math.PI*t)
+    cells.forEach((cell,index)=>{
+      if(cell.part!==stage.part)return
+      // Lift the active module as the stream arrives, keeping ports fixed.
+      const [x,y,z]=cell.pos
+      mesh.setMatrixAt(index,mat4.makeScale(...cell.size).setPosition(x,y+.075*lit,z+.17*lit))
+    })
+    mesh.instanceMatrix.needsUpdate=true
+    let k=0
+    stage.paths.forEach((link,j)=>{
+      const curve=tracks.get(link)!
+      const [start,scale]=link.color===colors.skip && j>0?offsets.get(stage)??[0,1]:[0,1]
+      const progress=Math.min(1,start+scale*t)
+      const color=!j?warm:link.color===colors.skip?pink:lavender
+      const len=j?7:22
+      for(let s=0;s<len;s++){
+        const u=progress-s*.043/curve.getLength()
+        if(u<0)break
+        const v=curve.getPoint(u)
+        if(!j&&!s){cursor.copy(v);halo.position.copy(v)}
+        const r=s===0?(j?.088:.145):(j?.044:.082)*(1-s/len)
+        sparks.setMatrixAt(k,mat4.makeScale(r,r,r).setPosition(v))
+        sparks.setColorAt(k++,s?color:white)
+      }
+    })
+    sparks.count=k
+    sparks.instanceMatrix.needsUpdate=true
+    sparks.instanceColor!.needsUpdate=true
+    draw()
+  }
+  const start=new T.Vector2(),ray=new T.Raycaster()
+  function hit(e:MouseEvent){
+    ray.setFromCamera(new T.Vector2(e.offsetX/canvas.clientWidth*2-1,1-e.offsetY/canvas.clientHeight*2),camera)
+    const id=ray.intersectObject(mesh)[0]?.instanceId
+    return id===undefined?undefined:cells[id].part
+  }
+  const clickable=(p:Part)=>wide?p.layer>=0:!!p.inspect
+  function clear(){
+    if(!hovered)return
+    hovered=undefined
+    canvas.style.cursor=''
+    tip.hidden=true
+    paint();draw()
   }
   canvas.onpointermove=e=>{
-    if(e.buttons || e.pointerType==='touch')return
-    highlight(hit(e))
-    if(!active)return
-    const x=e.offsetX,y=e.offsetY
-    tip.style.left=Math.max(4,x+tip.offsetWidth+20>host.clientWidth?x-tip.offsetWidth-16:x+16)+'px'
-    tip.style.top=Math.max(4,Math.min(y+14,host.clientHeight-tip.offsetHeight-4))+'px'
+    if(e.buttons||e.pointerType==='touch')return
+    const item=hit(e)
+    if(!item){clear();return}
+    if(item!==hovered){
+      hovered=item
+      canvas.style.cursor=clickable(item)?'pointer':'grab'
+      tip.textContent=(item.layer>=0?'L'+(item.layer+1)+'  /  ':'')+item.name+'\n'+item.note+
+        (clickable(item)?wide?'\n点击展开这一层 ↗':'\n点击查看计算示例 ↗':'')
+      tip.hidden=false
+      paint();draw()
+    }
+    tip.style.left=Math.max(4,e.offsetX+tip.offsetWidth+24>host.clientWidth?e.offsetX-tip.offsetWidth-14:e.offsetX+14)+'px'
+    tip.style.top=Math.max(4,Math.min(e.offsetY+10,host.clientHeight-tip.offsetHeight-4))+'px'
   }
-  const clear=()=>highlight()
-  controls.addEventListener('start',()=>{cancelAnimationFrame(frame);clear();pause()})
+  controls.addEventListener('start',()=>{clear();pause()})
   canvas.onpointerleave=clear
   canvas.onpointerdown=e=>{clear();start.set(e.clientX,e.clientY)}
   canvas.onclick=e=>{
     if(start.distanceTo(new T.Vector2(e.clientX,e.clientY))>4)return
-    const item=hit(e)
-    if(item && item.id>=0)select(item.id)
-    else if(item && canInspect(item))inspect(item.title==='GQA'?'GQA':'MoE')
+    const part=hit(e)
+    if(part && clickable(part))activate(part)
   }
   resize()
-  return {
-    focus:(id:string)=>{
-      cancelAnimationFrame(frame)
-      if(!id && !focus)return
-      focus=id
-      highlight(undefined,true)
-      const b=boxes.find(b=>b.target===id)
-      const y=b && id!=='rest'?b.matrix.elements[13]*.65:0
-      const from=controls.target.clone(),offset=camera.position.clone().sub(from)
-      const initial=camera.zoom, zoom=y?Math.max(1,Math.min(1.55,camera.right/5.5)):1
-      const startTime=performance.now()
-      function tick(now:number){
-        const t=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,(now-startTime)/480)
-        const k=1-(1-t)**3
-        controls.target.lerpVectors(from,new T.Vector3(0,y,0),k)
-        camera.position.copy(controls.target).add(offset)
-        camera.zoom=initial+(zoom-initial)*k
-        camera.updateProjectionMatrix()
-        controls.update()
-        render()
-        if(t<1)frame=requestAnimationFrame(tick)
-      }
-      frame=requestAnimationFrame(tick)
-    },
-    reset:()=>{cancelAnimationFrame(frame);clear();controls.reset();render()},
+  return {seek, reset:()=>{controls.reset();position()},
+    zoom:(factor:number)=>{camera.zoom=T.MathUtils.clamp(camera.zoom*factor,.5,6);camera.updateProjectionMatrix();position()},
     destroy:()=>{
-      cancelAnimationFrame(frame)
       observer.disconnect()
       controls.dispose()
-      arrows.forEach(a=>a.dispose())
-      mesh.dispose()
-      geometry.dispose()
-      material.dispose()
+      for(const item of pieces){
+        item.geometry.dispose()
+        ;(item.material as T.Material).dispose()
+      }
+      for(const obj of [mesh,geometry,material,surface,grid,glow,sparks,sparkMat,sparkGeo,halo.material,floor])obj.dispose()
       renderer.dispose()
       renderer.forceContextLoss()
       host.replaceChildren()
-    }
-  }
+    }}
 }

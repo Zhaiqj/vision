@@ -1,14 +1,12 @@
-import {useState} from 'react'
+import {route} from './architecture'
+
 import type {Model} from './model'
 import {tokens} from './lesson'
 
-export function Experts({c,close}:{c:Model['config'],close:()=>void}){
-  const [token,choose]=useState(3)
+export function Experts({c,close,token,choose}:{token:number,choose:(i:number)=>void,c:Model['config'],close:()=>void}){
   const total=c.n_routed_experts!, k=c.num_experts_per_tok!
   // Illustrate top-k selection without claiming a model-specific router or weights.
-  const ranking=Array.from({length:total},(_,i)=>({i,score:(1+Math.sin((i+1)*(token+1)*1.357+Math.cos(i)))/2}))
-    .sort((a,b)=>b.score-a.score)
-  const selected=new Set(ranking.slice(0,k).map(x=>x.i))
+  const selected=new Set(route(total,k,token))
   return <article className="heads" onKeyDown={e=>{if(e.key==='Escape')close()}}>
     <div className="row"><small>MoE / 专家路由</small><button autoFocus onClick={close}>返回单层 ×</button></div>
     <h2>从 {total} 个路由专家里选 {k} 个</h2>

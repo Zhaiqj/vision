@@ -1,31 +1,31 @@
 # VISION 开发交接
 
-本轮版本 v0.2.0，开发分支 feature/token-tour，基线 d10ca03。接手先核对远端状态，阅读[发布规范](docs/RELEASING.md)和[版本说明](docs/releases/v0.2.0.md)。
+当前分支 GPT-GO，基线 19de8a7（v0.2.0）。本轮仅作本地开发，GLM-GO 是独立分支。发布前先读[版本规范](docs/RELEASING.md)，另见[上次版本说明](docs/releases/v0.2.0.md)。
 
 ## 当前体验
 
-- [启动步骤](README.md) · [模型来源](models/README.md) · [产品方向与版本](docs/ROADMAP.md)
-- 默认 Qwen4-35B-A3B。13 个文本主干可切换。按层选择，绿色箭头为主路径，紫色为旁路。四段默认只为排版，GLM 按循环区分段，DeepSeek-V4.1 标出编码与解码边界。
-- M2.1 完成。进入 Qwen3-8B 教学，12 步按 6.5 秒自动推进。手动跳步会暂停。第 4 步点 GQA 或左侧按钮，选 KV 8 查看 Q29–Q32。切到专家层点紫色阵列查看路由。
-- frontend/src/main.tsx 管选择、定时器与模型重置，lesson.ts 存放示意步骤与小矩阵计算。scene.ts 按层重建 Three.js，focus 按目标标识变色和移动镜头。Heads.tsx 和 Experts.tsx 是二维交互。model.ts 的 describe 读配置，backend/main.py 的 Scheduled 校验归一化层表。
-- 数据来自仓库快照。没有调用推理服务。分词、采样、路由分数和二维向量仅用于教学。Qwen4 四路混合、Kimi AttnRes、DeepSeek mHC 的连线为简化表示。DeepSeek-V4.1 省略全局 KV 复用路径。MiniMax 仅展示配置标志。未实现真实激活和视觉编码器。
+- [启动步骤](README.md) · [模型来源](models/README.md) · [产品方向](docs/ROADMAP.md) · [交互与实现](docs/DESIGN.md)
+- 默认 Qwen4-35B-A3B。13 个文本主干都能在总览与单层中播放。金色标记跟随选定位置，粉色为旁路，专家分流用淡紫色。手动旋转、跳步或拖进度条会暂停。系统减少动态效果开启时按播放启动。
+- 总览按代表层折叠。对照 Qwen4 首周期、GLM-5.4 的第 27–54 层回路、DeepSeek-V4.1-Flash 的双塔和全局 KV、Kimi-K3 的递推记忆与潜在注意力。点击区间进入首层，层分布保留所有物理层。Qwen3-8B 导览 12 步，每步 5.5 秒。第 4 步可点 GQA 查看分组。专家路由示意与三维图使用同一位置。
+- frontend/src/main.tsx 协调选择和播放时钟，architecture.ts 管分段与时间定位，graph.ts 生成三维数据与主路径、分支，scene.ts 渲染及拾取。模型事实以 models/ 的快照为准。添加新机制先看 model.ts 的 describe 和后端配置校验，再做几何和测试。
+- 没有接入权重。分词、路由、采样与向量皆为教学示意。总览专家分组，单层按配置绘制路由专家。混合残差、AttnRes、全局 KV 都做了简化。没有单独展开 DeepSeek mHC 混合矩阵、跨层索引共享或视觉编码器。相近架构共享布局。
 
-## 下一步 · M2.2 优先做 Qwen4 首个四层周期
+## 下一步
 
-1. 在 Qwen4 首层点 DeltaNet 展开状态更新，切到第 4 层点 QSA 查看候选位置筛选。将层内差异画在场景上，逐层保留来源。先核对上游源码及固定 revision。
-2. 把 lesson.ts 元组拆成具名对象，显式提供 layer、target、说明和来源。去掉 main.tsx 的步骤序号区间判断。按模型注册教程，复用暂停与回退。
-3. 验收第 3 → 4 → 5 层切换时类型、颜色与说明一致。播放中拖拽暂停，重播无残留。保留 Qwen3 第 4 步、KV 8、两次残差和切模型回归测试。
+1. Qwen4 首层的 DeltaNet 状态更新和第 4 层的 QSA 候选筛选可继续做成可点击的局部演示。先固定上游源码版本，逐项记录参数来源。验收第 3 → 4 → 5 层切换时，几何、说明与类型同步。
+2. 将 lesson.ts 元组拆为具名对象，按模型注册教程，补充来源。保留现有 Qwen3 第 4 步、KV 8、两次残差和切换模型回归检查。
+3. 测实体手机的帧率和频繁切换 Token 时的 WebGL 资源占用。当前切换示例位置会重建三维场景和视角，可优化为原位更新路由。
 
 ## 本轮验证
 
-Windows，Node 24 与 Python 3.14。仓库根目录运行以下命令。
+Windows。在仓库根目录执行以下命令。
 
 ~~~powershell
-.\.venv\Scripts\python.exe scripts/check_repo.py
-.\.venv\Scripts\python.exe -m pytest backend -q
+.\.venv\Scripts\python.exe -X utf8 scripts/check_repo.py
+.\.venv\Scripts\python.exe -X utf8 -m pytest backend -q
 Set-Location frontend
-node --experimental-strip-types --test lesson.test.mjs
+node --experimental-strip-types --test graph.test.mjs lesson.test.mjs
 npm.cmd run build
 ~~~
 
-后端 10 项和前端 2 项通过。浏览器检查六个新模型切换、Qwen4 第 4 层、Qwen3 第 8 组、教学暂停与下一步、切模型清空、专家选择随位置变化。观察过窄屏布局，未测实体手机、全部步骤连续播放和 GPU 性能。主包约 749 kB，构建有体积提示。Starlette 测试客户端有弃用提示。
+前端 19 项、后端 10 项和生产构建通过。graph.test.mjs 检查所有模型总览和每层的主路径连续性、几何有效性、循环、KV、专家分流与残差时序。浏览器桌面检查 Qwen4、DeepSeek-V4.1-Flash、GLM-5.4、Qwen3-8B 教学暂停、跳到第 4 步及进度归零。390 × 844 视口检查 Qwen4 总览、选层和路由弹窗。未在实体手机测帧率，未逐个看完 13 个模型的完整播放。主包约 786 kB，Vite 提示包体较大。Starlette 测试客户端有弃用提示。

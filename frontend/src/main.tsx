@@ -1,11 +1,13 @@
 import {Experts} from './Experts'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState,useMemo,useLayoutEffect} from 'react'
 import {createRoot} from 'react-dom/client'
 import {describe,type Model} from './model'
 import {mount} from './scene'
 import './style.css'
-import {tour,tokens} from './lesson'
+import {tokens} from './lesson'
 import {Heads} from './Heads'
+import {atTime,signature} from './architecture'
+import {build,type Inspect} from './graph'
 const recent=['qwen4-35b-a3b','deepseek-v41-flash','glm-54','kimi-k3','minimax-m3','mimo-v25']
 
 async function get<T>(path:string,signal:AbortSignal):Promise<T>{
@@ -15,90 +17,124 @@ async function get<T>(path:string,signal:AbortSignal):Promise<T>{
 }
 
 function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:boolean}){
-  const [index,jump]=useState(autostart?0:-1)
-  const [playing,play]=useState(autostart)
-  const [heads,showHeads]=useState<false|'GQA'|'MoE'>(false)
-  const step=tour[index]
-  const inspect=(type:'GQA'|'MoE')=>{play(false);showHeads(type)}
-  function explore(i:number){play(false);jump(-1);showHeads(false);set(i)}
-  function go(i:number,auto=false){
-    showHeads(false)
-    play(auto && i<tour.length-1)
-    jump(i)
-    set(i>0 && i<8?0:-1)
-  }
-  useEffect(()=>{
-    if(!playing)return
-    const timer=setTimeout(()=>go(index+1,true),6500)
-    return ()=>clearTimeout(timer)
-  },[playing,index])
-
-  const [layer,set]=useState(-1)
+  const c=model.config,n=c.num_hidden_layers
+  const [layer,setLayer]=useState(-1)
+  const [tutorial,setTour]=useState(autostart)
+  const [token,setToken]=useState(3)
+  const [modal,show]=useState<Inspect>()
+  const [running,play]=useState(()=>autostart||!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [speed,setSpeed]=useState(1)
+  const [elapsed,time]=useState(0)
+  const [collapsed,fold]=useState(false)
   const [error,fail]=useState(false)
   const host=useRef<HTMLDivElement>(null)
   const view=useRef<ReturnType<typeof mount>|null>(null)
-  const c=model.config,n=c.num_hidden_layers
-  const {attention,note,ffn,feed}=describe(c,Math.max(0,layer))
-  useEffect(()=>{
+  const clock=useRef(0)
+  const graph=useMemo(()=>build(c,layer,token,tutorial),[c,layer,token,tutorial])
+  const wide=!tutorial && layer<0
+  const [kind,summary]=signature(c)
+  const durations=graph.stages.map(s=>s.duration)
+  const total=durations.reduce((a,b)=>a+b)
+  const {i}=atTime(durations,elapsed)
+  const current=graph.stages[i]
+  const layerInfo=useMemo(()=>Array.from({length:n},(_,j)=>describe(c,j)),[c])
+  const variants=[...new Set(layerInfo.map(x=>x.attention))]
+  const detail=layerInfo[Math.max(0,layer)]
+  function seek(t:number){
+    clock.current=t
+    time(t)
+    view.current?.seek(t,tokens[token])
+  }
+  function jump(j:number){
+    play(false)
+    seek(durations.slice(0,Math.max(0,j)).reduce((a,b)=>a+b,0)+.00001)
+  }
+  function explore(next:number,tour=false){
+    if(matchMedia("(max-width:760px)").matches)window.scrollTo(0,0)
+    clock.current=0
+    time(0)
+    setLayer(next);setTour(tour);show(undefined)
+    if(tour)setToken(3)
+    play(tour || !matchMedia('(prefers-reduced-motion: reduce)').matches)
+  }
+  function inspect(type:Inspect){play(false);show(type)}
+  useLayoutEffect(()=>{window.scrollTo(0,0)},[model.id])
+  useLayoutEffect(()=>{
     try{
-      const scene=mount(host.current!,c,layer,explore,inspect,()=>play(false))
+      const scene=mount(host.current!,graph,wide,p=>{
+        if(wide)explore(p.layer)
+        else if(p.inspect)inspect(p.inspect)
+      },()=>play(false))
       view.current=scene
-      return scene.destroy
+      scene.seek(clock.current,tokens[token])
+      return ()=>{scene.destroy();view.current=null}
     }catch(e){console.error(e);fail(true)}
-  },[c,layer])
-  useEffect(()=>{view.current?.focus(step?.[0]??'')},[index,layer])
-  const variants=Array.from(new Set(c.schedule))
-  const intro=c.loop_layers?String(c.loop_prelude_layers)+' 层前段 → '+c.loop_layers+' 层循环 '+c.loop_cycles+' 次 → '+(n-c.loop_layers-c.loop_prelude_layers!)+' 层尾段。按物理层编号。':
-    c.encoder_layers?'前 '+c.encoder_layers+' 层为因果编码器，后 '+(n-c.encoder_layers)+' 层为解码器。':
-    c.hc_count?'每四层有三层 Gated DeltaNet 和一层 QSA。四路残差合并示意。点击紫色专家阵列所在层，再点阵列查看路由。':
-    c.model_type==='kimi_linear'?'蓝色为 Gated MLA，其余为 KDA。AttnRes 仅标出合并位置。':''
-  return <main className={step?"tour":""}>
-    <aside>
-      <small>01 / ARCHITECTURE</small>
+  },[graph])
+  useEffect(()=>{
+    if(!running)return
+    let raf=0,previous=performance.now(),last=0
+    function tick(now:number){
+      const next=Math.min(total,clock.current+Math.max(0,Math.min(.15,(now-previous)/1000))*speed)
+      clock.current=next
+      previous=now
+      view.current?.seek(next,tokens[token])
+      if(now-last>65||next>=total){time(next);last=now}
+      if(next>=total)play(false)
+      else raf=requestAnimationFrame(tick)
+    }
+    raf=requestAnimationFrame(tick)
+    return ()=>cancelAnimationFrame(raf)
+  },[graph,running,speed,total])
+  const cycle=c.hc_count||c.full_attention_interval
+  return <main className={collapsed?'fold':''}>
+    <aside key={layer}>
+      <small>MODEL　/　文本主干</small>
       <h1>{model.name}</h1>
-      <p>文本主干 · 结构示意</p>
-      <div className="metrics">{[[n,'层数'],[c.hidden_size,'隐藏维度'],[c.num_attention_heads,c.linear_num_value_heads?'完整/稀疏头':'注意力头']].map(([v,k])=><div key={k}><b>{v}</b>{k}</div>)}</div>
-      {model.id==='qwen3-8b'?step?<div className="lesson">
-        <div className="row"><small>教学示意 · {index+1} / {tour.length}</small><button onClick={()=>explore(-1)}>退出</button></div>
-        <div className="tokens">{tokens.map(t=><span key={t}>{t}</span>)}{index===tour.length-1 && <span>！</span>}</div>
-        <select aria-label="教学步骤" value={index} onChange={e=>go(+e.target.value)}>{tour.map((t,i)=><option key={i} value={i}>{t[1]}</option>)}</select>
-        <p aria-live="polite">{step[2]}</p>
-        <div className="row">
-          <button disabled={!index} onClick={()=>go(index-1)}>上一步</button>
-          <button onClick={()=>playing?play(false):go(index===tour.length-1?0:index,true)}>{playing?'暂停':index===tour.length-1?'重播':'播放'}</button>
-          <button disabled={index===tour.length-1} onClick={()=>go(index+1)}>下一步</button>
-        </div>
-      </div>:<button className="primary" onClick={()=>go(0,true)}>▶　跟踪一个 Token · 12 步</button>:
-        <button className="primary" onClick={lesson}>进入 Qwen3-8B 教学 →</button>}
-      <div className="row"><h2>{layer<0?'结构总览':'第 '+(layer+1)+' 层'}</h2>
-        <button onClick={()=>explore(layer<0?0:-1)}>{layer<0?'展开第一层 ↗':'返回总览 ↙'}</button></div>
-      <p>{layer<0?'沿箭头从下往上读，每层先看左侧注意力，再看右侧前馈网络。悬停查看模块，点击展开该层。':'从下往上读。右侧紫色箭头表示残差旁路，＋ 表示合并。'}</p>
-      {intro && <p>{intro}</p>}
-      {variants.length>1 && <div className="variants">{variants.map((t,i)=><button key={t} onClick={()=>explore(c.schedule!.indexOf(t))}><i className={i?'blue':''}/>{t} ↗</button>)}</div>}
-      {attention==='GQA' && layer>=0 && <button className="primary" onClick={()=>inspect('GQA')}>展开 Q / K / V 分组 ↗</button>}
-      {layer>=0 && ffn==='MoE' && <button className="primary" onClick={()=>inspect('MoE')}>查看专家路由 ↗</button>}
-      <label>跳转到层 <select value={layer} onChange={e=>explore(+e.target.value)}>
-        <option value={-1}>全部 {n} 层</option>
-        {Array.from({length:n},(_,i)=><option key={i} value={i}>Layer {i+1}</option>)}
-      </select></label>
-      <h3><i/>{layer<0?'首层 · ':''}{attention} 注意力</h3><p>{note}</p>
-      <h3><i className={ffn==='MoE'?'violet':'amber'}/>{ffn} 前馈网络</h3><p>{feed}</p>
-      {layer<0 && !!c.first_k_dense_replace && <p>从第 {c.first_k_dense_replace+1} 层切换为 MoE 专家网络。</p>}
+      <div className="kind">{kind}</div>
+      <div className="metrics">{[[n,'物理层'],[c.hidden_size,'隐藏维度'],[c.n_routed_experts??c.num_attention_heads,c.n_routed_experts?'路由专家':'注意力头']].map(([v,k])=><div key={k}><b>{v}</b>{k}</div>)}</div>
+      <p>{summary}</p>
+      <div className="row"><h3>层分布</h3><select aria-label="跳转到层" value={layer} onChange={e=>explore(+e.target.value)}>
+        <option value={-1}>总览</option>
+        {layerInfo.map((l,j)=><option key={j} value={j}>L{j+1} · {l.attention}</option>)}
+      </select></div>
+      <div className="layers" style={{gridTemplateColumns:cycle?"repeat(8,minmax(0,1fr))":undefined}}>{layerInfo.map((l,j)=><button key={j} aria-label={'第 '+(j+1)+' 层 '+l.attention} title={'L'+(j+1)+' · '+l.attention+' / '+l.ffn}
+        data-flow={wide&&current.part.layer===j} className={'v'+variants.indexOf(l.attention)+(l.moe?' moe':'')} aria-pressed={layer===j} onClick={()=>explore(j)}>{j+1}</button>)}</div>
+      <div className="variants">{variants.map((v,j)=><button key={v} onClick={()=>explore(layerInfo.findIndex(l=>l.attention===v))}><i className={'v'+j}/>{v} ↗</button>)}</div>
+      {wide?<button className="primary" onClick={()=>explore(0)}>展开第 1 层 <span>↗</span></button>:<>
+        <button className="primary" onClick={()=>explore(-1)}>← 返回总览</button>
+        {detail.attention==='GQA' && <button className="more" onClick={()=>inspect('GQA')}>查看 Q / K / V 分组 ↗</button>}
+        {detail.moe && <button className="more" onClick={()=>inspect('MoE')}>查看专家路由 ↗</button>}
+        <p>{detail.note} {detail.feed}</p></>}
+      {!tutorial && <button className="more" onClick={()=>model.id==='qwen3-8b'?explore(0,true):lesson()}>Qwen3-8B · 12 步导览　→</button>}
       <a href={model.source.url} target="_blank" rel="noreferrer">查看参数来源 ↗</a>
     </aside>
     <section>
-      <div ref={host} className="stage" />
-      <div className="tools"><small>{layer<0?'OVERVIEW':'LAYER '+(layer+1)+' / '+n}</small>{layer>=0 && <button onClick={()=>explore(-1)}>← 总览</button>}<button onClick={()=>{play(false);view.current?.reset()}}>↺ 复位视角</button></div>
+      <div ref={host} className="stage"/>
+      <div className="tools"><button className="collapse" aria-label={collapsed?'显示面板':'收起面板'} onClick={()=>fold(!collapsed)}>{collapsed?'☰':'‹'}</button>
+        <small>{tutorial?'教学导览':wide?cycle?'首个周期 / 重复 '+n/4+' 次':'总览 / 折叠重复层':'第 '+(layer+1)+' 层 / '+n}</small>
+        {!wide && <button onClick={()=>explore(-1)}>← 总览</button>}
+        <div className="zoom"><button aria-label="缩小" onClick={()=>view.current?.zoom(.8)}>−</button><button aria-label="放大" onClick={()=>view.current?.zoom(1.25)}>＋</button><button onClick={()=>view.current?.reset()}>↺ 复位</button></div>
+      </div>
       {error && <div className="error">三维渲染失败，请检查 WebGL 2 支持后刷新。</div>}
-      {heads==='MoE' && <Experts c={c} close={()=>showHeads(false)}/>}
-      {heads==='GQA' && <Heads c={c} close={()=>showHeads(false)}/>}
-      <footer>拖动旋转　·　滚轮缩放　·　右键平移<br/>
-      {variants.length?variants.map((t,i)=><span key={t}><i className={i?'blue':''}/>{t}　</span>):<><i/>注意力　</>}{(c.compress_ratios || c.full_attention_interval) && <><i className="blue"/>{c.compress_ratios?'128 倍压缩':'线性注意力'}　</>}
-      <i className="amber"/>稠密投影{c.n_routed_experts && <>　<i className="violet"/>专家阵列</>}</footer>
+      <div className="legend"><span><i/>注意力</span><span><i className={wide?c.n_routed_experts?'violet':'amber':detail.moe?'violet':'amber'}/>{(wide?c.n_routed_experts:detail.moe)?'专家组':'前馈'}</span><span>拖动旋转 · 滚轮缩放</span></div>
     </section>
+    <footer>
+      <div className="sequence"><small>跟踪位置 · 教学示意</small><div>{tokens.map((t,j)=><button key={j} disabled={tutorial&&j!==3} aria-pressed={token===j} onClick={()=>setToken(j)}>{t}</button>)}{tutorial && i===11 && ' ！'}</div></div>
+      <div className="readout"><small>{String(i+1).padStart(2,"0")} / {graph.stages.length}　</small><select aria-label="播放步骤" value={i} onChange={e=>jump(+e.target.value)}>{graph.stages.map((s,j)=><option key={j} value={j}>{s.caption}</option>)}</select>
+        <p>{current.part.note}</p></div>
+      <div className="transport">
+        <button aria-label="上一步" disabled={!i} onClick={()=>jump(i-1)}>❮</button>
+        <button className="play" aria-label={running?'暂停':'播放'} onClick={()=>{if(clock.current>=total)seek(0);play(!running)}}>{running?'Ⅱ':'▶'}</button>
+        <button aria-label="下一步" disabled={i===durations.length-1} onClick={()=>jump(i+1)}>❯</button>
+        <select value={speed} aria-label="播放速度" onChange={e=>setSpeed(+e.target.value)}>{[.5,1,1.5,2].map(v=><option key={v} value={v}>{v}×</option>)}</select>
+      </div>
+      <input type="range" aria-label="流转进度" min={0} step=".001" max={total} value={elapsed} onPointerDown={()=>play(false)} onChange={e=>{play(false);seek(+e.target.value)}} style={{background:'linear-gradient(to right,#ffc667 '+elapsed/total*100+'%,#314057 0)'}}/>
+    </footer>
+    {modal && <div className="veil" onClick={e=>{if(e.target===e.currentTarget)show(undefined)}}>
+      {modal==='GQA'?<Heads c={c} close={()=>show(undefined)}/>:<Experts c={c} token={token} choose={setToken} close={()=>show(undefined)}/>}
+    </div>}
   </main>
 }
-
 function App(){
   const [auto,startLesson]=useState(false)
   const [list,options]=useState<Pick<Model,'id'|'name'>[]>([])
@@ -118,8 +154,8 @@ function App(){
     return ()=>controller.abort()
   },[id,retry])
   return <>
-    <header><strong><em>◈</em> VISION</strong><span>大模型架构图解</span>
-      <select aria-label="切换模型" value={model?.id??id} onChange={e=>{startLesson(false);choose(e.target.value)}}>
+    <header><strong><svg viewBox="0 0 32 32" width="31" height="31"><path fill="#77ebd4" d="M0 5h8l8 15 8-15h8L16 32Z"/><path fill="#9786fa" d="M11 3h10l-5 10Z"/></svg>VISION</strong><span>架构实验室</span>
+      <select className="models" aria-label="切换模型" value={model?.id??id} onChange={e=>{startLesson(false);choose(e.target.value)}}>
         {['近期架构','教学与历史版本'].map((name,i)=><optgroup key={name} label={name}>
           {list.filter(x=>recent.includes(x.id)===(i===0)).sort((a,b)=>recent.indexOf(a.id)-recent.indexOf(b.id)).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
         </optgroup>)}</select>
