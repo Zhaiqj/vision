@@ -46,6 +46,7 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
   const [playing,play]=useState(autostart)
   const [heads,showHeads]=useState<false|'GQA'|'MoE'>(false)
   const [mech,showMech]=useState<false|'DeltaNet'|'QSA'>(false)
+  const [attn,setAttn]=useState(false)
   const tour=tutorials[model.id]??[]
   const step=tour[index]
   const inspect=(type:'GQA'|'MoE')=>{play(false);showMech(false);showHeads(type)}
@@ -87,7 +88,7 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
       return scene.destroy
     }catch(e){console.error(e);fail(true)}
   },[c])
-  useEffect(()=>{view.current?.setLayer(layer)},[layer])
+  useEffect(()=>{setAttn(false);view.current?.setLayer(layer)},[layer])
   useEffect(()=>{view.current?.focus(step?.target??'')},[index,layer])
   const variants=Array.from(new Set(c.schedule))
   const intro=c.loop_layers?String(c.loop_prelude_layers)+' 层前段 → '+c.loop_layers+' 层循环 '+c.loop_cycles+' 次 → '+(n-c.loop_layers-c.loop_prelude_layers!)+' 层尾段。按物理层编号。':
@@ -134,6 +135,8 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
       {layer>=0 && attention==='DeltaNet' && <button className="primary" onClick={()=>{play(false);showMech('DeltaNet')}}>展开状态更新 ↗</button>}
       {layer>=0 && attention==='QSA' && <button className="primary" onClick={()=>{play(false);showMech('QSA')}}>查看候选筛选 ↗</button>}
       {layer>=0 && ffn==='MoE' && <button className="primary" onClick={()=>inspect('MoE')}>查看专家路由 ↗</button>}
+      {layer>=0 && !attn && <button className="primary" onClick={()=>{play(false);setAttn(true);view.current?.showAttention()}}>展开注意力结构 ↗</button>}
+      {attn && <button className="ghost" onClick={()=>{setAttn(false);view.current?.hideAttention()}}>返回单层 ×</button>}
       <h3><i className="dot"/>{layer<0?'首层 · ':''}{attention} 注意力</h3><p>{note}</p>
       <h3><i className={ffn==='MoE'?'violet':'amber'}/>{ffn} 前馈网络</h3><p>{feed}</p>
       {layer<0 && !!c.first_k_dense_replace && <p>从第 {c.first_k_dense_replace+1} 层切换为 MoE 专家网络。</p>}
