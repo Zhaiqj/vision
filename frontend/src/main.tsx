@@ -82,11 +82,12 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
   const {attention,note,ffn,feed}=describe(c,Math.max(0,layer))
   useEffect(()=>{
     try{
-      const scene=mount(host.current!,c,layer,explore,inspect,()=>play(false))
+      const scene=mount(host.current!,c,explore,inspect,()=>play(false))
       view.current=scene
       return scene.destroy
     }catch(e){console.error(e);fail(true)}
-  },[c,layer])
+  },[c])
+  useEffect(()=>{view.current?.setLayer(layer)},[layer])
   useEffect(()=>{view.current?.focus(step?.target??'')},[index,layer])
   const variants=Array.from(new Set(c.schedule))
   const intro=c.loop_layers?String(c.loop_prelude_layers)+' 层前段 → '+c.loop_layers+' 层循环 '+c.loop_cycles+' 次 → '+(n-c.loop_layers-c.loop_prelude_layers!)+' 层尾段。按物理层编号。':
