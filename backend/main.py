@@ -94,6 +94,49 @@ class Compressed(Experts):
         return self
 
 
+class Scheduled(Decoder):
+    model_type: Literal["qwen4_moe_text", "glm_loop_text", "deepseek_v41_text",
+                        "kimi_linear", "minimax_m3_vl", "mimo_v2"]
+    num_key_value_heads: PositiveInt
+    n_routed_experts: PositiveInt
+    n_shared_experts: int = Field(ge=0)
+    num_experts_per_tok: PositiveInt
+    first_k_dense_replace: int = Field(ge=0)
+    intermediate_size: int = Field(ge=0)
+    schedule: list[str]
+    linear_num_key_heads: PositiveInt | None = None
+    linear_num_value_heads: PositiveInt | None = None
+    hc_count: PositiveInt | None = None
+    encoder_layers: PositiveInt | None = None
+    loop_prelude_layers: PositiveInt | None = None
+    loop_layers: PositiveInt | None = None
+    loop_coda_layers: PositiveInt | None = None
+    loop_cycles: PositiveInt | None = None
+    sliding_window: PositiveInt | None = None
+
+    @model_validator(mode="after")
+    def validate_layout(self):
+        allowed = {
+            "qwen4_moe_text": {"DeltaNet", "QSA"},
+            "glm_loop_text": {"Full index", "Shared index"},
+            "deepseek_v41_text": {"CSA2"},
+            "kimi_linear": {"KDA", "Gated MLA"},
+            "minimax_m3_vl": {"Index 0", "Index 1"},
+            "mimo_v2": {"Global", "SWA"},
+        }
+        if len(self.schedule) != self.num_hidden_layers or not set(self.schedule) <= allowed[self.model_type]:
+            raise ValueError("schedule 与主干不匹配")
+        if self.num_experts_per_tok > self.n_routed_experts or self.first_k_dense_replace >= self.num_hidden_layers:
+            raise ValueError("专家配置越界")
+        if self.model_type == "glm_loop_text":
+            sizes = (self.loop_prelude_layers, self.loop_layers, self.loop_coda_layers)
+            if not all(sizes) or sum(sizes) != self.num_hidden_layers or not self.loop_cycles:
+                raise ValueError("循环分段不完整")
+        if self.model_type == "deepseek_v41_text" and not 0 < (self.encoder_layers or 0) < self.num_hidden_layers:
+            raise ValueError("编码层越界")
+        return self
+
+
 class Summary(StrictModel):
     id: str = Field(pattern="^[a-z0-9-]+$")
     name: str
@@ -102,7 +145,7 @@ class Summary(StrictModel):
 class Snapshot(Summary):
     schema_version: Literal[1]
     source: Source
-    config: GPT3 | Llama | QwenConfig | Hybrid | Latent | Compressed = Field(
+    config: GPT3 | Llama | QwenConfig | Hybrid | Latent | Compressed | Scheduled = Field(
         discriminator="model_type"
     )
 
@@ -140,7 +183,7 @@ def create_app(directory: Path = MODELS) -> FastAPI:
     def catalog() -> list[Summary]:
         return [Summary(id=key, name=models[key].name) for key in sorted(models)]
 
-    @app.get("/api/models/{model_id}")
+    @app.get("/api/models/{model_id}", response_model_exclude_none=True)
     def detail(model_id: str) -> Snapshot:
         if model_id not in models:
             raise HTTPException(status_code=404, detail="Model not found")

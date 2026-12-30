@@ -4,7 +4,7 @@
 
 VISION 是一个以中文讲解为主的个人学习项目。浏览器里的实时 3D 场景展示经典 Transformer 和国内开放权重模型。交互灵感来自 [LLM Visualization](https://bbycroft.net/llm)，场景、代码与讲解独立实现。
 
-> M1 桌面原型已可运行。支持七种文本主干的总览、旋转、缩放、平移、复位、选层和中文讲解。Token 播放计划在 M2 实现。
+> 本地预览覆盖 13 个文本主干。默认打开 Qwen4-35B-A3B，点击 QSA 定位第 4 层，展开专家阵列观察教学路由。进入 Qwen3-8B 教学可播放 12 步导览，第 4 步可点开 GQA 分组。参阅[后续方向与版本恢复](docs/ROADMAP.md)。
 
 ## 本地启动
 
@@ -28,9 +28,9 @@ npm ci
 npm run dev
 ```
 
-打开 http://localhost:5173/ 或终端显示的地址。首次默认进入 Qwen3-8B。两端均用 Ctrl+C 停止。
+打开 http://localhost:5173/ 或终端显示的地址。首次默认进入 Qwen4-35B-A3B。两端均用 Ctrl+C 停止。
 
-在 http://127.0.0.1:8000/docs 可试用接口。GET /api/health 返回 `{"status":"ok"}`。GET /api/models 的首项为 `{"id":"deepseek-v4-flash","name":"DeepSeek-V4-Flash"}`。GET /api/models/qwen3-8b 返回[完整配置](models/qwen3-8b/model.json)。修改配置后重启后端。
+在 http://127.0.0.1:8000/docs 可试用接口。GET /api/health 返回 `{"status":"ok"}`。GET /api/models 按模型 ID 排序。GET /api/models/qwen3-8b 返回[完整配置](models/qwen3-8b/model.json)。修改配置后重启后端。
 
 根目录运行 `.\.venv\Scripts\python.exe -m pytest backend -q`，在 frontend 目录执行 `npm run build` 验证类型和生产构建。
 
@@ -42,7 +42,7 @@ npm run dev
 
 ## 后续体验目标
 
-打开页面直接进入 Qwen3-8B。拖动镜头查看 36 层结构，选中其中一层展开注意力和前馈网络。左栏点击「分组查询注意力」，镜头靠近 32 个查询头。选中一组，观察其中 4 个查询头如何共享一组键和值。
+从默认模型进入 Qwen3-8B 教学。拖动镜头查看 36 层结构，选中其中一层展开注意力和前馈网络。左栏点击「分组查询注意力」，镜头靠近 32 个查询头。选中一组，观察其中 4 个查询头如何共享一组键和值。
 
 播放教学示例时，跟踪一个位置的隐藏状态从嵌入层经过各层，直到输出下一 Token 的候选分布。暂停、回退或切换章节时，讲解、镜头与高亮保持一致。模型维度来自公开配置，缩小的矩阵、示意数值和模拟路由有明确标记。
 
@@ -76,3 +76,5 @@ python scripts/check_repo.py
 ## 许可
 
 本仓库采用 [Apache License 2.0](LICENSE)。模型权重不随仓库分发。
+
+[版本发布规范](docs/RELEASING.md) · [v0.2.0 版本说明](docs/releases/v0.2.0.md)

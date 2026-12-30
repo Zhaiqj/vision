@@ -19,6 +19,19 @@
 
 总览中每层左半为注意力，右半为前馈。紫色分块代表专家组，展开层才按实际专家数绘制。几何尺寸、残差和归一化路径是统一教学简图，未展开超连接、视觉编码器和额外预测层。没有运行权重或采集激活值。
 
+## 新增文本主干快照
+
+本轮查阅各发布方 Hugging Face 模型卡与 config.json。各本地 JSON 的 source.url 指向上游配置，main 可变，尚未锁定提交。schedule 为逐层归一化结果。first_k_dense_replace 表示起始稠密层数，零表示直接进入 MoE。无稠密段时 intermediate_size 的零值表示不适用。专家数量统一使用 n_routed_experts 等字段。
+
+|快照|核对依据与简化|
+|---|---|
+|[Qwen4](qwen4-35b-a3b/model.json)|[架构说明](https://huggingface.co/blog/qwen4) 与 layer_types，full_attention 映射为 QSA。省略 PLE，残差四路合并。|
+|[DeepSeek-V4.1](deepseek-v41-flash/model.json)|[模型卡](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash) 的 20+20 分段。CSA2 为机制总称，阶段内尚未区分索引复用模式。|
+|[GLM-5.4](glm-54/model.json)|[配置](https://huggingface.co/zai-org/GLM-5.4/raw/main/config.json) 的 loop 字段和 indexer_types。物理层 26+28+24，循环段执行两次。|
+|[Kimi K3](kimi-k3/model.json)|[模型卡](https://huggingface.co/moonshotai/Kimi-K3) 与 linear_attn_config 的一基层号。69 层 KDA 和 24 层 Gated MLA。|
+|[MiniMax M3](minimax-m3/model.json)|[配置](https://huggingface.co/MiniMaxAI/MiniMax-M3/blob/main/config.json) 的 moe_layer_freq、num_local_experts 和 sparse_disable_index_value，仅保留标志差异。|
+|[MiMo V2.5](mimo-v25/model.json)|[模型卡](https://huggingface.co/XiaomiMiMo/MiMo-V2.5) 与 hybrid_layer_pattern，1 为滑窗，0 为全局。共享专家配置为空时不绘制。|
+
 ## 首个模型的几何约束
 
 [Qwen3-8B 官方配置](https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json)使用 36 层，隐藏宽度 4096。省略批次维，T 表示序列长度。

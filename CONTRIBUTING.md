@@ -31,3 +31,5 @@
 ```
 
 提交前运行 `python scripts/check_repo.py` 和 `git diff --cached --check`。新增可运行模块时，补齐依赖、启动命令和测试命令。
+
+跨 AI 交接与发布遵循 [Git 分支、标签与 Release 规范](docs/RELEASING.md)。
