@@ -57,8 +57,9 @@ export function sparse(c:Config,token:number,budget:number){
   const exp=scores.map(x=>Math.exp(x-Math.max(...scores)))
   const sum=exp.reduce((s,x)=>s+x,0)
   const weights=exp.map(x=>x/sum)
-  const output=read(visible.map(i=>vector(i+17)),weights)
-  return {kind:'QSA' as const,groups:selected,visible,weights,output,size,budget,history,count,token}
+  const values=visible.map(i=>vector(i+17))
+  const output=read(values,weights)
+  return {kind:'QSA' as const,groups:selected,visible,weights,values,output,size,budget,history,count,token}
 }
 export type Demo=ReturnType<typeof recurrence>|ReturnType<typeof sparse>
 export function steps(d:Demo){

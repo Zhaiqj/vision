@@ -8,6 +8,8 @@ VISION 是一个以中文讲解为主的个人学习项目。浏览器里的实�
 
 在 Qwen4 总览点击「记忆更新」或「稀疏检索」，也可以直接预览[第 1 层 DeltaNet](http://127.0.0.1:5173/?attention=delta) 和[第 4 层 QSA](http://127.0.0.1:5173/?attention=qsa)。先按下方播放键，再切换词和门值。每步使用缩小的教学数据。旧版后端需重启以载入新配置。
 
+想验算单个数值，可以打开 [DeltaNet 单格写入](http://127.0.0.1:5173/?attention=delta&trace=write) 或 [QSA 加权读取](http://127.0.0.1:5173/?attention=qsa&trace=output)。点选矩阵格或输出分量，再播放，沿三维连线看两个因子相乘、乘积累加和最终写回。启用系统减少动态效果时，需手动点播放。
+
 ## 本地启动
 
 使用 Python 3.10+ 和 Node.js 22.12+，在仓库根目录开两个终端。以下命令适用于 Windows PowerShell。

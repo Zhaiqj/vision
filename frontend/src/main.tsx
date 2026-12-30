@@ -8,7 +8,8 @@ import {tokens} from './lesson'
 import {Heads} from './Heads'
 import {atTime,signature} from './architecture'
 import {build,type Inspect} from './graph'
-import {AttentionPanel} from './AttentionPanel'
+import {AttentionPanel,TracePanel} from './AttentionPanel'
+import {trace,traceGraph,type Target} from './trace'
 import {recurrence,sparse,type Mechanism} from './attention'
 const recent=['qwen4-35b-a3b','deepseek-v41-flash','glm-54','kimi-k3','minimax-m3','mimo-v25']
 
@@ -23,6 +24,11 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
   const hasLab=c.model_type==='qwen4_moe_text'
   const initial=hasLab?new URLSearchParams(location.search).get('attention'):null
   const [lab,setLab]=useState(initial==='qsa'||initial==='delta')
+  const [target,setTarget]=useState<Target|undefined>(()=>{
+    const focus=new URLSearchParams(location.search).get('trace')
+    if(lab&&focus==='output')return {col:0}
+    if(lab&&initial==='delta'&&focus==='write')return {row:0,col:0}
+  })
   const [layer,setLayer]=useState(lab?c.schedule!.indexOf(initial==='qsa'?'QSA':'DeltaNet'):-1)
   const [settings,adjust]=useState({alpha:.8,beta:.7,budget:2})
   const [tutorial,setTour]=useState(autostart)
@@ -38,12 +44,13 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
   const clock=useRef(0)
   const demo=useMemo(()=>!lab?undefined:c.schedule![layer]==='DeltaNet'?
     recurrence(token,settings.alpha,settings.beta):sparse(c,token,settings.budget),[lab,layer,token,settings,c])
-  const graph=useMemo(()=>build(c,layer,token,tutorial,demo),[c,layer,token,tutorial,demo])
+  const data=useMemo(()=>demo&&target?trace(demo,target):undefined,[demo,target])
+  const graph=useMemo(()=>data?traceGraph(data,layer):build(c,layer,token,tutorial,demo),[c,layer,token,tutorial,demo,data])
   const wide=!tutorial && layer<0
   const [kind,summary]=signature(c)
   const durations=graph.stages.map(s=>s.duration)
   const total=durations.reduce((a,b)=>a+b)
-  const {i}=atTime(durations,elapsed)
+  const {i,t}=atTime(durations,elapsed)
   const current=graph.stages[i]
   const layerInfo=useMemo(()=>Array.from({length:n},(_,j)=>describe(c,j)),[c])
   const variants=[...new Set(layerInfo.map(x=>x.attention))]
@@ -58,6 +65,7 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
     seek(durations.slice(0,Math.max(0,j)).reduce((a,b)=>a+b,0)+.00001)
   }
   function explore(next:number,tour=false,inLab=false){
+    setTarget(undefined)
     if(matchMedia("(max-width:760px)").matches)window.scrollTo(0,0)
     clock.current=0
     time(0)
@@ -79,14 +87,24 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
     adjust({...settings,[key]:v})
     jump(3)
   }
+  function pick(next?:Target){
+    window.scrollTo(0,0)
+    fold(false)
+    setTarget(next)
+    const position=next?0:(target?.row===undefined?4:3)*4.8+.00001
+    clock.current=position
+    time(position)
+    play(!!next&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  }
   useLayoutEffect(()=>{window.scrollTo(0,0)},[model.id])
   useLayoutEffect(()=>{
     try{
-      const scene=mount(host.current!,graph,wide,p=>{
-        if(demo)jump(graph.stages.findIndex(s=>s.part===p))
+      const scene=mount(host.current!,graph,wide,(p,cell)=>{
+        if(cell)pick(cell)
+        else if(demo)jump(graph.stages.findIndex(s=>s.part===p))
         else if(wide)explore(p.layer)
         else if(p.inspect)inspect(p.inspect)
-      },()=>play(false),lab)
+      },()=>play(false),lab,data)
       view.current=scene
       scene.seek(clock.current,tokens[token])
       return ()=>{scene.destroy();view.current=null}
@@ -109,8 +127,9 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
   },[graph,running,speed,total])
   const cycle=c.hc_count||c.full_attention_interval
   return <main className={collapsed?'fold':''}>
-    <aside key={layer+'-'+lab}>
-      {demo?<AttentionPanel d={demo} c={c} step={i} jump={jump} tune={tune}/>:<>
+    <aside key={layer+'-'+lab+'-'+!!data}>
+      {demo&&data?<TracePanel d={demo} data={data} step={i} t={t} pick={pick} jump={jump}/>:
+      demo?<AttentionPanel d={demo} c={c} step={i} jump={jump} tune={tune} pick={pick}/>:<>
       <small>MODEL　/　文本主干</small>
       <h1>{model.name}</h1>
       <div className="kind">{kind}</div>
@@ -140,18 +159,18 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
       <div ref={host} className="stage"/>
       <div className="tools"><button className="collapse" aria-label={collapsed?'显示面板':'收起面板'} onClick={()=>fold(!collapsed)}>{collapsed?'☰':'‹'}</button>
         <small>{demo?'L'+(layer+1)+' · '+demo.kind:tutorial?'教学导览':wide?cycle?'首个周期 / 重复 '+n/4+' 次':'总览 / 折叠重复层':'第 '+(layer+1)+' 层 / '+n}</small>
-        {demo?<><button onClick={()=>explore(layer)}>← 单层</button>
+        {data?<button className="swap" onClick={()=>pick()}>← 返回计算图</button>:demo?<><button onClick={()=>explore(layer)}>← 单层</button>
           <button className="swap" onClick={()=>openLab(demo.kind==='QSA'?'DeltaNet':'QSA')}>⇄ {demo.kind==='QSA'?'DeltaNet':'QSA'}</button></>:!wide && <button onClick={()=>explore(-1)}>← 总览</button>}
         <div className="zoom"><button aria-label="缩小" onClick={()=>view.current?.zoom(.8)}>−</button><button aria-label="放大" onClick={()=>view.current?.zoom(1.25)}>＋</button><button onClick={()=>view.current?.reset()}>↺ 复位</button></div>
       </div>
       {error && <div className="error">三维渲染失败，请检查 WebGL 2 支持后刷新。</div>}
-      <div className="legend">{demo?<><span><i/>{demo.kind==='QSA'?'入选组':'正值'}</span>
+      <div className="legend">{data?<><span>{data.title}</span><span>{i+1} / {data.terms.length} 项</span><span>从下往上读取 · 逐项乘加</span></>:demo?<><span><i/>{demo.kind==='QSA'?'入选组':'正值'}</span>
         <span><i className={demo.kind==='QSA'?'amber':'violet'}/>{demo.kind==='QSA'?'未满一组':'负值'}</span>
-        <span>缩小计算 · 点击模块跳步</span></>:<>
+        <span>点击输出方块查看逐项乘加</span></>:<>
         <span><i/>注意力</span><span><i className={wide?c.n_routed_experts?'violet':'amber':detail.moe?'violet':'amber'}/>{(wide?c.n_routed_experts:detail.moe)?'专家组':'前馈'}</span><span>拖动旋转 · 滚轮缩放</span></>}</div>
     </section>
     <footer>
-      <div className="sequence"><small>跟踪位置 · 教学示意</small><div>{tokens.map((t,j)=><button key={j} disabled={tutorial&&j!==3} aria-pressed={token===j} onClick={()=>setToken(j)}>{t}</button>)}{tutorial && i===11 && ' ！'}</div></div>
+      <div className="sequence"><small>跟踪位置 · 教学示意</small><div>{tokens.map((t,j)=><button key={j} disabled={tutorial&&j!==3} aria-pressed={token===j} onClick={()=>{if(data&&token!==j)seek(0);setToken(j)}}>{t}</button>)}{tutorial && i===11 && ' ！'}</div></div>
       <div className="readout"><small>{String(i+1).padStart(2,"0")} / {graph.stages.length}　</small><select aria-label="播放步骤" value={i} onChange={e=>jump(+e.target.value)}>{graph.stages.map((s,j)=><option key={j} value={j}>{s.caption}</option>)}</select>
         <p>{current.part.note}</p></div>
       <div className="transport">

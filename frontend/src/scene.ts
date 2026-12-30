@@ -3,6 +3,7 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import type {build,Point,Part,Link} from './graph'
 import {colors} from './graph'
 import {atTime} from './architecture'
+import {frame,type Target,type Trace} from './trace'
 
 const vec=(p:Point)=>new T.Vector3(...p)
 function track(points:Point[]){
@@ -44,7 +45,7 @@ function texture(glow:boolean){
   return new T.CanvasTexture(el)
 }
 
-export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:boolean,activate:(part:Part)=>void,pause:()=>void,lab=false){
+export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:boolean,activate:(part:Part,target?:Target)=>void,pause:()=>void,lab=false,detail?:Trace){
   const {cells,tags,links,stages,offsets}=graph
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true})
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.8))
@@ -67,7 +68,7 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
     el.className='tag '+tag.style
     el.textContent=tag.text
     host.append(el)
-    return {el,pos:vec(tag.pos)}
+    return {el,pos:vec(tag.pos),key:tag.key}
   })
   const material=new T.MeshStandardMaterial({roughness:.52,metalness:.18})
   const grid=texture(false),glow=texture(true)
@@ -115,6 +116,8 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
   halo.renderOrder=5
   scene.add(halo)
   const marker=document.createElement('span')
+  marker.hidden=!!detail
+  halo.visible=!detail
   marker.className='marker'
   const tip=document.createElement('div')
   tip.className='hint'
@@ -139,7 +142,7 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
   function resize(){
     const w=host.clientWidth,h=host.clientHeight
     if(!w||!h)return
-    const v=Math.max(7.26,(wide?8.22:6.2)*h/w)
+    const v=Math.max(7.26,(wide?8.22:detail?6.8:6.2)*h/w)
     Object.assign(camera,{left:-v*w/h,right:v*w/h,top:v,bottom:-v})
     camera.updateProjectionMatrix()
     renderer.setSize(w,h)
@@ -166,17 +169,24 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
   function seek(seconds:number,token:string){
     const {i,t}=atTime(durations,seconds)
     const stage=stages[i]
-    if(active!==stage.part){
+    const f=detail&&frame(detail,i,t)
+    if(f){
+      for(const {el,key} of labels){
+        if(key&&el.textContent!==f.labels[key])el.textContent=f.labels[key]
+      }
+    }
+    const focus=f?cells[f.added?5:f.multiply?4:2].part:stage.part
+    if(active!==focus){
       cells.forEach((cell,index)=>{
         if(cell.part===active)mesh.setMatrixAt(index,mat4.makeScale(...cell.size).setPosition(...cell.pos))
       })
-      active=stage.part
+      active=focus
       paint()
     }
     if(marker.textContent!==token)marker.textContent=token
     const lit=Math.sin(Math.PI*t)
     cells.forEach((cell,index)=>{
-      if(cell.part!==stage.part)return
+      if(cell.part!==focus)return
       // Lift the active module as the stream arrives, keeping ports fixed.
       const [x,y,z]=cell.pos
       mesh.setMatrixAt(index,mat4.makeScale(...cell.size).setPosition(x,y+.075*lit,z+.17*lit))
@@ -186,15 +196,17 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
     stage.paths.forEach((link,j)=>{
       const curve=tracks.get(link)!
       const [start,scale]=(link.color===colors.skip||link.color===colors.route) && j>0?offsets.get(stage)??[0,1]:[0,1]
-      const progress=Math.min(1,start+scale*t)
-      const color=!j||link.color===colors.route?warm:link.color===colors.skip?pink:lavender
-      const len=j?7:22
+      const progress=f?f.paths[j]:Math.min(1,start+scale*t)
+      if(f&&((progress===1&&j<4)||(progress===0&&j>=2)))return
+      const color=f?new T.Color(link.color):!j||link.color===colors.route?warm:link.color===colors.skip?pink:lavender
+      const len=f||!j?22:7
       for(let s=0;s<len;s++){
         const u=progress-s*.043/curve.getLength()
         if(u<0)break
         const v=curve.getPoint(u)
         if(!j&&!s){cursor.copy(v);halo.position.copy(v)}
-        const r=s===0?(j?.088:.145):(j?.044:.082)*(1-s/len)
+        const small=j>0&&!f
+        const r=s===0?(small ? .088 : .145):(small ? .044 : .082)*(1-s/len)
         sparks.setMatrixAt(k,mat4.makeScale(r,r,r).setPosition(v))
         sparks.setColorAt(k++,s?color:white)
       }
@@ -210,7 +222,7 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
     const id=ray.intersectObject(mesh)[0]?.instanceId
     return id===undefined?undefined:cells[id]
   }
-  const clickable=(p:Part)=>lab || (wide?p.layer>=0:!!p.inspect)
+  const clickable=(p:Part)=>!detail&&(lab || (wide?p.layer>=0:!!p.inspect))
   function clear(){
     if(!hovered)return
     hovered=undefined
@@ -228,7 +240,7 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
       tip.dataset.reading=cell.info??''
       canvas.style.cursor=clickable(item)?'pointer':'grab'
       tip.textContent=(item.layer>=0?'L'+(item.layer+1)+'  /  ':'')+item.name+'\n'+(cell.info?cell.info+'\n':'')+item.note+
-        (clickable(item)?lab?'\n点击定位到这一步':wide?'\n点击展开这一层 ↗':'\n点击查看计算示例 ↗':'')
+        (cell.target?'\n点击查看逐项乘加 ↗':clickable(item)?lab?'\n点击定位到这一步':wide?'\n点击展开这一层 ↗':'\n点击查看计算示例 ↗':'')
       tip.hidden=false
       paint();draw()
     }
@@ -240,8 +252,8 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
   canvas.onpointerdown=e=>{clear();start.set(e.clientX,e.clientY)}
   canvas.onclick=e=>{
     if(start.distanceTo(new T.Vector2(e.clientX,e.clientY))>4)return
-    const part=hit(e)?.part
-    if(part && clickable(part))activate(part)
+    const cell=hit(e)
+    if(cell && clickable(cell.part))activate(cell.part,cell.target)
   }
   resize()
   return {seek, reset:()=>{controls.reset();position()},

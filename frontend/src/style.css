@@ -162,3 +162,19 @@ footer input::-webkit-slider-thumb{appearance:none;border:2px solid #ffe3a4;back
   .tools:has(.swap) small{letter-spacing:0}
   .tools:has(.swap) .zoom button:last-child{display:none}
 }
+.heat button{border:1px solid #708fb369;padding:6px 0;font:12px Consolas,monospace;border-radius:5px}
+.heat button:hover,.lab .heat button[aria-pressed=true]{color:#fff;border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.trace .row{margin-top:14px}
+.math{font:13px/1.7 Consolas,monospace}
+.math>div,.terms button{display:flex;align-items:center;justify-content:space-between}
+.math strong{font:600 14px Consolas,monospace;letter-spacing:0;color:var(--mint)}
+.math>div:last-child{border-top:1px solid #374057;margin-top:5px;padding-top:5px}
+.math>div:last-child strong{color:var(--gold)}
+.terms{max-height:148px;overflow:auto;position:relative;scrollbar-width:thin;margin:12px 0}
+.terms button{width:100%;margin-bottom:3px;font-size:12px;line-height:1.2}
+.terms span+span{font-family:Consolas,monospace}
+.tag.number{background:#101d32ee;font-size:14px;padding:4px 8px;font-weight:bold}
+.tag.left{color:var(--mint)}.tag.right{color:#d5baff}.tag.product{color:#89cdff}
+.tag.sum,.tag.result{color:#ffc760;border-color:#815e30}
+@media(max-width:960px){.tag.number{font-size:11px;padding:3px 4px}}
+@media(max-width:520px){.tag.number{font-size:10px;padding:2px 3px}}

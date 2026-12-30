@@ -2,14 +2,15 @@ import {describe,type Model} from './model.ts'
 import {bands,route} from './architecture.ts'
 import {tour} from './lesson.ts'
 import {steps,type Demo,type Mechanism} from './attention.ts'
+import type {Target,TraceKey} from './trace.ts'
 
 export type Point=[number,number,number]
 export type Inspect='GQA'|'MoE'|Mechanism
 export type Part={name:string,note:string,layer:number,inspect?:Inspect}
-export type Cell={pos:Point,size:Point,color:string,part:Part,info?:string}
+export type Cell={pos:Point,size:Point,color:string,part:Part,info?:string,target?:Target}
 export type Link={points:Point[],color:string,arrow:boolean,thin:boolean}
 export type Stage={part:Part,paths:Link[],duration:number,caption:string}
-export type Tag={pos:Point,text:string,style:string}
+export type Tag={pos:Point,text:string,style:string,key?:TraceKey}
 export const colors={state:'#26deb9',attn:'#50b6ff',expert:'#a181ff',dense:'#ffa85d',io:'#7e99be',skip:'#ea95e1',route:'#ffcf68'}
 const {state,attn,expert,dense,io,skip}=colors
 const main='#80deed'
@@ -18,7 +19,7 @@ export function build(c:Model['config'],layer:number,token:number,tutorial=false
   const offsets=new Map<Stage,[number,number]>()
   const n=c.num_hidden_layers
   const group=(name:string,note:string,i=-1,inspect?:Inspect):Part=>({name,note,layer:i,inspect})
-  function box(part:Part,pos:Point,size:Point,color:string,info?:string){cells.push({part,pos,size,color,info})}
+  function box(part:Part,pos:Point,size:Point,color:string,info?:string,target?:Target){cells.push({part,pos,size,color,info,target})}
   function tag(text:string,pos:Point,style=''){tags.push({text,pos,style})}
   function wire(points:Point[],color=main,arrow=false,thin=false){
     const link={points,color,arrow,thin}
@@ -129,7 +130,7 @@ export function build(c:Model['config'],layer:number,token:number,tutorial=false
         const z=(r-(matrix.length-1)/2)*.63
         const address=matrix.length===1?'分量 '+(col+1):'第 '+(r+1)+' 行，第 '+(col+1)+' 列'
         box(parts[j],[(col-1.5)*1.05,y[j]+h/2-.24,z],[.97,h,.55],Math.abs(v)<.005?'#40516e':v>0?state:expert,
-          address+'  ·  '+v.toFixed(4))
+          address+'  ·  '+v.toFixed(4),j===3?{row:r,col}:j===4?{col}:undefined)
       }))
     }
     if(demo.kind==='DeltaNet'){
