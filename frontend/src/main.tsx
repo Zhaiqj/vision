@@ -143,7 +143,9 @@ function Scene({model,lesson,autostart}:{model:Model,lesson:()=>void,autostart:b
       <div className="tools"><div className="tooltitle"><small>{layer<0?'OVERVIEW':'LAYER '+(layer+1)+' / '+n}</small><span>拖动旋转 · 滚轮缩放 · 右键平移</span></div>
         <div className="toolbtns">{layer>=0 && <button onClick={()=>explore(-1)}>← 总览</button>}<button onClick={()=>{play(false);view.current?.reset()}}>↺ 复位视角</button></div></div>
       {error && <div className="error">三维渲染失败，请检查 WebGL 2 支持后刷新。</div>}
-      {heads==='MoE' && <Experts c={c} close={()=>showHeads(false)}/>}{'\n'}      {heads==='GQA' && <Heads c={c} close={()=>showHeads(false)}/>}{'\n'}      {mech && <Mechanism kind={mech} c={c} close={()=>showMech(false)}/>}
+      {heads==='MoE' && <Experts c={c} close={()=>showHeads(false)}/>}
+      {heads==='GQA' && <Heads c={c} close={()=>showHeads(false)}/>}
+      {mech && <Mechanism kind={mech} c={c} close={()=>showMech(false)}/>}
       <Flow c={c} target={step?.target??''} index={index} total={tour.length} layer={layer} onStack={()=>explore(layer<0?0:-1)}/>
       <footer>{variants.length?variants.map((t,i)=><span key={t}><i className={i?'blue':'dot'}/>{t}　</span>):<><i className="dot"/>注意力　</>}{(c.compress_ratios || c.full_attention_interval) && <><i className="blue"/>{c.compress_ratios?'128 倍压缩':'线性注意力'}　</>}
       <i className="amber"/>稠密投影{c.n_routed_experts && <>　<i className="violet"/>专家阵列</>}</footer>
