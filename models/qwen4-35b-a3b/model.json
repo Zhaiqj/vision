@@ -4,7 +4,7 @@
   "name": "Qwen4-35B-A3B",
   "source": {
     "model_id": "Qwen/Qwen4-35B-A3B",
-    "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/config.json"
+    "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/config.json"
   },
   "config": {
     "model_type": "qwen4_moe_text",
@@ -61,6 +61,13 @@
     ],
     "linear_num_key_heads": 16,
     "linear_num_value_heads": 32,
+    "linear_key_head_dim": 128,
+    "linear_value_head_dim": 128,
+    "indexer_budget": 2048,
+    "indexer_compress_ratio": 4,
+    "indexer_head_dim": 128,
+    "indexer_kv_heads": 1,
+    "indexer_n_heads": 4,
     "hc_count": 4
   }
 }

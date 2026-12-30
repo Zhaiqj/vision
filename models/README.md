@@ -25,7 +25,7 @@
 
 |快照|核对依据与简化|
 |---|---|
-|[Qwen4](qwen4-35b-a3b/model.json)|[架构说明](https://huggingface.co/blog/qwen4) 与 layer_types，full_attention 映射为 QSA。省略 PLE，残差四路合并。|
+|[Qwen4](qwen4-35b-a3b/model.json)|[固定版本配置](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/config.json) 的 layer_types 中 full_attention 映射为 QSA。linear_* 提供线性头形状，indexer_* 提供索引器参数。省略 PLE，四路残差为示意。|
 |[DeepSeek-V4.1](deepseek-v41-flash/model.json)|[模型卡](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash) 的 20+20 分段。CSA2 为机制总称，阶段内尚未区分索引复用模式。|
 |[GLM-5.4](glm-54/model.json)|[配置](https://huggingface.co/zai-org/GLM-5.4/raw/main/config.json) 的 loop 字段和 indexer_types。物理层 26+28+24，循环段执行两次。|
 |[Kimi K3](kimi-k3/model.json)|[模型卡](https://huggingface.co/moonshotai/Kimi-K3) 与 linear_attn_config 的一基层号。69 层 KDA 和 24 层 Gated MLA。|

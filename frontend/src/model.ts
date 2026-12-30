@@ -27,6 +27,13 @@ export type Model = {
     loop_cycles?: number
     sliding_window?: number
     hc_count?: number
+    linear_key_head_dim?: number
+    linear_value_head_dim?: number
+    indexer_budget?: number
+    indexer_compress_ratio?: number
+    indexer_head_dim?: number
+    indexer_kv_heads?: number
+    indexer_n_heads?: number
     kv_lora_rank?: number
   }
 }
@@ -40,7 +47,7 @@ export function describe(c: Model['config'], i: number) {
     attention=c.schedule[i]
     const notes:Record<string,string>={
       DeltaNet:'Gated DeltaNet 将历史信息写入固定大小的状态。键头 '+c.linear_num_key_heads+' 个，值头 '+c.linear_num_value_heads+' 个。',
-      QSA:'稀疏注意力先通过索引筛选上下文，再读取相关位置。',
+      QSA:'每 '+c.indexer_compress_ratio+' 个位置组成一组，索引器先选组，再读取组内各位置。末尾不足一组时单独保留。',
       KDA:'Kimi Delta Attention 递推更新记忆。切到 Gated MLA 层时再做全局检索。',
       'Gated MLA':'带门控的多头潜在注意力。可对比本模型最后两层。',
       CSA2:(i<c.encoder_layers!?'因果编码器':'解码器')+' · 全局 KV 来自编码器末端。图中省略了跨层索引共享。',

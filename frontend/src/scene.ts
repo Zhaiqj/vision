@@ -44,7 +44,7 @@ function texture(glow:boolean){
   return new T.CanvasTexture(el)
 }
 
-export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:boolean,activate:(part:Part)=>void,pause:()=>void){
+export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:boolean,activate:(part:Part)=>void,pause:()=>void,lab=false){
   const {cells,tags,links,stages,offsets}=graph
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true})
   renderer.setPixelRatio(Math.min(devicePixelRatio,1.8))
@@ -185,9 +185,9 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
     let k=0
     stage.paths.forEach((link,j)=>{
       const curve=tracks.get(link)!
-      const [start,scale]=link.color===colors.skip && j>0?offsets.get(stage)??[0,1]:[0,1]
+      const [start,scale]=(link.color===colors.skip||link.color===colors.route) && j>0?offsets.get(stage)??[0,1]:[0,1]
       const progress=Math.min(1,start+scale*t)
-      const color=!j?warm:link.color===colors.skip?pink:lavender
+      const color=!j||link.color===colors.route?warm:link.color===colors.skip?pink:lavender
       const len=j?7:22
       for(let s=0;s<len;s++){
         const u=progress-s*.043/curve.getLength()
@@ -208,9 +208,9 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
   function hit(e:MouseEvent){
     ray.setFromCamera(new T.Vector2(e.offsetX/canvas.clientWidth*2-1,1-e.offsetY/canvas.clientHeight*2),camera)
     const id=ray.intersectObject(mesh)[0]?.instanceId
-    return id===undefined?undefined:cells[id].part
+    return id===undefined?undefined:cells[id]
   }
-  const clickable=(p:Part)=>wide?p.layer>=0:!!p.inspect
+  const clickable=(p:Part)=>lab || (wide?p.layer>=0:!!p.inspect)
   function clear(){
     if(!hovered)return
     hovered=undefined
@@ -220,13 +220,15 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
   }
   canvas.onpointermove=e=>{
     if(e.buttons||e.pointerType==='touch')return
-    const item=hit(e)
-    if(!item){clear();return}
-    if(item!==hovered){
+    const cell=hit(e)
+    if(!cell){clear();return}
+    const item=cell.part
+    if(item!==hovered||(cell.info??'')!==tip.dataset.reading){
       hovered=item
+      tip.dataset.reading=cell.info??''
       canvas.style.cursor=clickable(item)?'pointer':'grab'
-      tip.textContent=(item.layer>=0?'L'+(item.layer+1)+'  /  ':'')+item.name+'\n'+item.note+
-        (clickable(item)?wide?'\n点击展开这一层 ↗':'\n点击查看计算示例 ↗':'')
+      tip.textContent=(item.layer>=0?'L'+(item.layer+1)+'  /  ':'')+item.name+'\n'+(cell.info?cell.info+'\n':'')+item.note+
+        (clickable(item)?lab?'\n点击定位到这一步':wide?'\n点击展开这一层 ↗':'\n点击查看计算示例 ↗':'')
       tip.hidden=false
       paint();draw()
     }
@@ -238,7 +240,7 @@ export function mount(host:HTMLElement, graph:ReturnType<typeof build>,wide:bool
   canvas.onpointerdown=e=>{clear();start.set(e.clientX,e.clientY)}
   canvas.onclick=e=>{
     if(start.distanceTo(new T.Vector2(e.clientX,e.clientY))>4)return
-    const part=hit(e)
+    const part=hit(e)?.part
     if(part && clickable(part))activate(part)
   }
   resize()

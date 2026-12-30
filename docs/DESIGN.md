@@ -52,3 +52,11 @@
 - 总览的时间代表讲解节奏。折叠层、压缩宽度、路由分数和分支时序均为示意，不用于估算延迟和计算量。启用系统减少动态效果时，普通场景等待用户按播放。显式进入教学时直接播放。
 
 Qwen3 教学步骤位于 frontend/src/lesson.ts，独立教程目录仍是后续设计。详见[迭代计划](ROADMAP.md)。
+
+## Qwen4 注意力拆解
+
+2026-12-30 核对 [Qwen4 配置](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/config.json) 和 [Transformers 实现](https://github.com/huggingface/transformers/blob/312d00aad03056da5ae56c1302b5db594b92e711/src/transformers/models/qwen4_moe/modeling_qwen4_moe.py)。复核时查找 torch_recurrent_gated_delta_rule、select_compression_indices 和索引器的打分逻辑。
+
+- attention.ts 独立计算，graph.ts 和 AttentionPanel.tsx 共享结果。每种机制分五步，每步 4.8 秒。点三维实体可定位步骤，调参暂停到第四步。步骤切换只改变讲解和当前路径，全图保留上下游结果，便于比较。
+- DeltaNet 展示一个头的衰减、修正、外积写入与读出。用四维合成向量替代投影和卷积输出，保留率表示指数衰减后的乘数。门值只作用于当前词。前缀用固定默认值重算，便于隔离变量。未展示后续门控归一化和输出投影。
+- QSA 前置四组模拟历史。完整组用均值和单位化生成演示键，省略模型归一化和旋转位置编码。用四维查询汇总正点积分数，预算缩到一至四组。未满组的尾部直接加入，最终单头读取重新计算 softmax。短序列按原始预算通常无需筛选。

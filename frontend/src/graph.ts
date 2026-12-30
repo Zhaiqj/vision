@@ -1,23 +1,24 @@
 import {describe,type Model} from './model.ts'
 import {bands,route} from './architecture.ts'
 import {tour} from './lesson.ts'
+import {steps,type Demo,type Mechanism} from './attention.ts'
 
 export type Point=[number,number,number]
-export type Inspect='GQA'|'MoE'
+export type Inspect='GQA'|'MoE'|Mechanism
 export type Part={name:string,note:string,layer:number,inspect?:Inspect}
-export type Cell={pos:Point,size:Point,color:string,part:Part}
+export type Cell={pos:Point,size:Point,color:string,part:Part,info?:string}
 export type Link={points:Point[],color:string,arrow:boolean,thin:boolean}
 export type Stage={part:Part,paths:Link[],duration:number,caption:string}
 export type Tag={pos:Point,text:string,style:string}
 export const colors={state:'#26deb9',attn:'#50b6ff',expert:'#a181ff',dense:'#ffa85d',io:'#7e99be',skip:'#ea95e1',route:'#ffcf68'}
 const {state,attn,expert,dense,io,skip}=colors
 const main='#80deed'
-export function build(c:Model['config'],layer:number,token:number,tutorial=false){
+export function build(c:Model['config'],layer:number,token:number,tutorial=false,demo?:Demo){
   const cells:Cell[]=[],links:Link[]=[],tags:Tag[]=[],stages:Stage[]=[]
   const offsets=new Map<Stage,[number,number]>()
   const n=c.num_hidden_layers
   const group=(name:string,note:string,i=-1,inspect?:Inspect):Part=>({name,note,layer:i,inspect})
-  function box(part:Part,pos:Point,size:Point,color:string){cells.push({part,pos,size,color})}
+  function box(part:Part,pos:Point,size:Point,color:string,info?:string){cells.push({part,pos,size,color,info})}
   function tag(text:string,pos:Point,style=''){tags.push({text,pos,style})}
   function wire(points:Point[],color=main,arrow=false,thin=false){
     const link={points,color,arrow,thin}
@@ -40,7 +41,7 @@ export function build(c:Model['config'],layer:number,token:number,tutorial=false
   }
   function attention(i:number,x:number,y:number,detail=false){
     const {attention:a,note}=describe(c,i)
-    const p=group(a,note,i,a==='GQA'?'GQA':undefined)
+    const p=group(a,note,i,a==='GQA'||a==='QSA'||a==='DeltaNet'?a:undefined)
     const w=detail?5:3.72
     if(['DeltaNet','KDA','Linear'].includes(a)){
       // Recurrent state, update gate and a local feedback loop.
@@ -111,6 +112,66 @@ export function build(c:Model['config'],layer:number,token:number,tutorial=false
       s.paths.push(bypass)
       elapsed+=s.duration
     }
+  }
+  if(demo){
+    const y=[-5,-2.5,0,2.5,5]
+    const story=steps(demo)
+    const parts=story.map(([name,,note])=>group(name,note,layer))
+    const ports:Point[]=y.map(h=>[0,h,1.65])
+    const delta=demo.kind==='DeltaNet'
+    parts.forEach((p,j)=>{
+      travel(p,ports[j],[],4.8,p.name)
+      tag(p.name,[delta?-3.84:-5.05,y[j],0],'attn')
+    })
+    const tiles=(j:number,matrix:number[][])=>{
+      matrix.forEach((row,r)=>row.forEach((v,col)=>{
+        const h=.12+Math.min(1,Math.abs(v))*.94
+        const z=(r-(matrix.length-1)/2)*.63
+        const address=matrix.length===1?'分量 '+(col+1):'第 '+(r+1)+' 行，第 '+(col+1)+' 列'
+        box(parts[j],[(col-1.5)*1.05,y[j]+h/2-.24,z],[.97,h,.55],Math.abs(v)<.005?'#40516e':v>0?state:expert,
+          address+'  ·  '+v.toFixed(4))
+      }))
+    }
+    if(demo.kind==='DeltaNet'){
+      tiles(0,demo.prev)
+      tiles(1,demo.faded)
+      tiles(2,[demo.delta])
+      tiles(3,demo.next)
+      tag('α × '+demo.retention,[3.48,y[1],0],'pink')
+      tag('β × '+demo.beta,[3.48,y[2],0],'pink')
+      const carry=wire([ports[1],[2.84,-2.5,1.65],[2.84,2.5,1.65],ports[3]],skip,true)
+      span(carry,stages.slice(2,4))
+    }else{
+      const peak=Math.max(.01,...demo.groups.map(g=>g.score??0))
+      demo.groups.forEach(({g,tail,keep,positions,score})=>{
+        const x=(g-2)*1.55
+        const tint=tail?colors.route:keep?state:'#455675'
+        const h=.13+(score??0)/peak*1.27
+        const point=(j:number):Point=>[x,y[j],.86]
+        const groupInfo='第 '+(g+1)+' 组  ·  位置 '+(positions[0]+1)+'–'+(positions.at(-1)!+1)
+        positions.forEach((p,k)=>{
+          const cx=x+((k+.5)/demo.size-.5)*1.34
+          const weight=demo.weights[demo.visible.indexOf(p)]
+          box(parts[0],[cx,y[0],0],[1.13/demo.size,.44,1.6],tail?colors.route:attn,'位置 '+(p+1)+'  ·  第 '+(g+1)+' 组')
+          box(parts[3],[cx,y[3],0],[1.13/demo.size,keep?.62:.14,1.6],tint,
+            '位置 '+(p+1)+'  ·  '+(keep?'权重 '+(weight*100).toFixed(2)+'%':'跳过'))
+        })
+        if(!tail){
+          box(parts[1],[x,y[1],0],[1.31,.45,1.3],attn,groupInfo)
+          box(parts[2],[x,y[2]+h/2-.45,0],[1.23,h,1.3],keep?state:io,groupInfo+'\n索引分数 '+score!.toFixed(4))
+          for(const j of [1,2,3]){
+            stages[j].paths.push(wire([point(j-1),point(j)],j===3?tint:attn,false,true))
+          }
+        }else{
+          const direct=wire([point(0),[4.1,-4.45,.9],[4.1,2,.9],point(3)],colors.route,true)
+          span(direct,stages.slice(1,4))
+        }
+        if(keep)stages[4].paths.push(wire([point(3),[x,3.54,1],ports[4]],tint,true,true))
+      })
+      tag(demo.visible.length+' / '+demo.count,[5,y[3],0],'attn')
+    }
+    tiles(4,[demo.output])
+    return {cells,links,tags,stages,offsets}
   }
   const norm=c.model_type==='gpt3'?'LayerNorm':'RMSNorm'
   if(layer<0 && !tutorial && c.encoder_layers){

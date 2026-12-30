@@ -12,7 +12,7 @@
 
 ## 下一步
 
-1. Qwen4 首层的 DeltaNet 状态更新和第 4 层的 QSA 候选筛选可继续做成可点击的局部演示。先固定上游源码版本，逐项记录参数来源。验收第 3 → 4 → 5 层切换时，几何、说明与类型同步。
+1. Qwen4 已完成 DeltaNet 和 QSA 拆解，见 [计算边界与固定来源](docs/DESIGN.md)。下一步可让点选矩阵元素同时标出它使用的键、修正向量与旧状态，方便逐项验算。保留调参、时间轴和触屏路径。
 2. 将 lesson.ts 元组拆为具名对象，按模型注册教程，补充来源。保留现有 Qwen3 第 4 步、KV 8、两次残差和切换模型回归检查。
 3. 测实体手机的帧率和频繁切换 Token 时的 WebGL 资源占用。当前切换示例位置会重建三维场景和视角，可优化为原位更新路由。
 
@@ -24,8 +24,10 @@ Windows。在仓库根目录执行以下命令。
 .\.venv\Scripts\python.exe -X utf8 scripts/check_repo.py
 .\.venv\Scripts\python.exe -X utf8 -m pytest backend -q
 Set-Location frontend
-node --experimental-strip-types --test graph.test.mjs lesson.test.mjs
+node --experimental-strip-types --test attention.test.mjs graph.test.mjs lesson.test.mjs
 npm.cmd run build
 ~~~
 
-前端 19 项、后端 10 项和生产构建通过。graph.test.mjs 检查所有模型总览和每层的主路径连续性、几何有效性、循环、KV、专家分流与残差时序。浏览器桌面检查 Qwen4、DeepSeek-V4.1-Flash、GLM-5.4、Qwen3-8B 教学暂停、跳到第 4 步及进度归零。390 × 844 视口检查 Qwen4 总览、选层和路由弹窗。未在实体手机测帧率，未逐个看完 13 个模型的完整播放。主包约 786 kB，Vite 提示包体较大。Starlette 测试客户端有弃用提示。
+前端 24 项、后端 12 项和生产构建通过。包含 13 个总览和每层的主路径连续性、新增参数校验、已知向量更新、门值边界、因果组筛选、权重和与悬停读数数据。
+
+桌面浏览器检查第 3 → 4 → 5 层及第 5 → 8 层演示切换。α = 1、β = 0 时 16 个状态差值均为零。QSA 选一组并切到「很」，可见 7 / 19，390 × 844 视口能看到尾部旁路。未在实体手机测帧率，未逐个看完 13 个模型的完整播放。主包约 797 kB，Vite 提示包体较大。Starlette 测试客户端有弃用提示。

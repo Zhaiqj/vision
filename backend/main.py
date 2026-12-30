@@ -107,6 +107,13 @@ class Scheduled(Decoder):
     linear_num_key_heads: PositiveInt | None = None
     linear_num_value_heads: PositiveInt | None = None
     hc_count: PositiveInt | None = None
+    linear_key_head_dim: PositiveInt | None = None
+    linear_value_head_dim: PositiveInt | None = None
+    indexer_budget: PositiveInt | None = None
+    indexer_compress_ratio: PositiveInt | None = None
+    indexer_head_dim: PositiveInt | None = None
+    indexer_kv_heads: PositiveInt | None = None
+    indexer_n_heads: PositiveInt | None = None
     encoder_layers: PositiveInt | None = None
     loop_prelude_layers: PositiveInt | None = None
     loop_layers: PositiveInt | None = None
@@ -128,6 +135,14 @@ class Scheduled(Decoder):
             raise ValueError("schedule 与主干不匹配")
         if self.num_experts_per_tok > self.n_routed_experts or self.first_k_dense_replace >= self.num_hidden_layers:
             raise ValueError("专家配置越界")
+        if self.model_type == "qwen4_moe_text":
+            if not all((self.linear_key_head_dim, self.linear_value_head_dim,
+                        self.linear_num_key_heads, self.linear_num_value_heads,
+                        self.indexer_head_dim, self.indexer_n_heads, self.indexer_kv_heads,
+                        self.indexer_budget, self.indexer_compress_ratio, self.hc_count)):
+                raise ValueError("Qwen4 注意力配置不完整")
+            if self.indexer_budget < self.indexer_compress_ratio:
+                raise ValueError("索引预算不足一组")
         if self.model_type == "glm_loop_text":
             sizes = (self.loop_prelude_layers, self.loop_layers, self.loop_coda_layers)
             if not all(sizes) or sum(sizes) != self.num_hidden_layers or not self.loop_cycles:
